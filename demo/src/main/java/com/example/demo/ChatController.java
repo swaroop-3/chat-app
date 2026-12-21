@@ -1,21 +1,46 @@
 package com.example.demo;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RestController;
 
-@Controller
+import java.util.Map;
+
+@RestController
 public class ChatController {
 
-    @Autowired
-    private SimpMessagingTemplate messagingTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final StrangerMatchService strangerMatchService;
+
+    public ChatController(
+            SimpMessagingTemplate messagingTemplate,
+            StrangerMatchService strangerMatchService
+    ) {
+        this.messagingTemplate = messagingTemplate;
+        this.strangerMatchService = strangerMatchService;
+    }
 
     @MessageMapping("/chat.send")
-    public void sendMessage(@Payload ChatMessage chatMessage) {
-        // Route the message directly to the recipient's specific queue
-        // Example: If recipient is "Alice", it goes to "/queue/Alice"
-        messagingTemplate.convertAndSend("/queue/" + chatMessage.getRecipient(), chatMessage);
+    public void sendMessage(@Payload Map<String, Object> payload) {
+        Object recipientObj = payload.get("recipient");
+        if (recipientObj == null) return;
+
+        String recipient = recipientObj.toString().trim();
+        if (recipient.isEmpty()) return;
+
+        messagingTemplate.convertAndSend("/queue/" + recipient, payload);
+    }
+
+    @MessageMapping("/stranger.join")
+    public void joinStrangerQueue(@Payload Map<String, String> payload) {
+        if (payload == null) return;
+        strangerMatchService.joinQueue(payload.get("username"));
+    }
+
+    @MessageMapping("/stranger.leave")
+    public void leaveStrangerQueue(@Payload Map<String, String> payload) {
+        if (payload == null) return;
+        strangerMatchService.leaveQueueOrChat(payload.get("username"));
     }
 }

@@ -1,314 +1,538 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MNC Chat</title>
-    
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --sent: #4f46e5;
+      --recv: #334155;
+      --danger: #dc2626;
+    }
 
-    <style>
-        /* CSS Reset & Variables */
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        :root {
-            --primary: #4F46E5; /* Indigo */
-            --bg-color: #F3F4F6;
-            --chat-bg: #FFFFFF;
-            --text-main: #1F2937;
-            --text-light: #6B7280;
-            --msg-sent: #4F46E5;
-            --msg-received: #E5E7EB;
-        }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --sent: #4f46e5;
+      --recv: #e2e8f0;
+      --danger: #dc2626;
+    }
 
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg-color);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            color: var(--text-main);
-        }
+    * { box-sizing: border-box; }
 
-        /* The Main App Container */
-        .app-container {
-            width: 100%;
-            max-width: 450px;
-            height: 80vh;
-            background: var(--chat-bg);
-            border-radius: 16px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
 
-        /* --- Login Screen --- */
-        #login-screen {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            height: 100%;
-            padding: 2rem;
-            text-align: center;
-        }
-        #login-screen i { font-size: 3rem; color: var(--primary); margin-bottom: 1rem; }
-        #login-screen h2 { margin-bottom: 1.5rem; }
-        .input-group {
-            display: flex;
-            width: 100%;
-            background: var(--bg-color);
-            border-radius: 8px;
-            padding: 0.5rem;
-            border: 1px solid transparent;
-            transition: border 0.3s;
-        }
-        .input-group:focus-within { border-color: var(--primary); }
-        .input-group input {
-            flex-grow: 1;
-            border: none;
-            background: transparent;
-            padding: 0.5rem;
-            outline: none;
-            font-family: inherit;
-        }
-        .btn-primary {
-            width: 100%;
-            padding: 0.75rem;
-            margin-top: 1rem;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.3s;
-        }
-        .btn-primary:hover { background: #4338CA; }
+    .sidebar {
+      width: 300px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 14px;
+    }
 
-        /* --- Chat Screen --- */
-        #chat-screen {
-            display: none; /* Hidden until connected */
-            flex-direction: column;
-            height: 100%;
-        }
-        .chat-header {
-            background: white;
-            padding: 1rem;
-            border-bottom: 1px solid #E5E7EB;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-        .recipient-input {
-            border: none;
-            background: var(--bg-color);
-            padding: 0.5rem 1rem;
-            border-radius: 20px;
-            outline: none;
-            font-size: 0.9rem;
-            width: 60%;
-        }
-        .chat-messages {
-            flex-grow: 1;
-            padding: 1rem;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            background-color: #FAFAFA;
-        }
-        
-        /* Message Bubbles */
-        .message {
-            max-width: 75%;
-            padding: 0.75rem 1rem;
-            border-radius: 16px;
-            font-size: 0.95rem;
-            line-height: 1.4;
-            word-wrap: break-word;
-        }
-        .message.sent {
-            align-self: flex-end;
-            background-color: var(--msg-sent);
-            color: white;
-            border-bottom-right-radius: 4px;
-        }
-        .message.received {
-            align-self: flex-start;
-            background-color: var(--msg-received);
-            color: var(--text-main);
-            border-bottom-left-radius: 4px;
-        }
-        .sender-name {
-            font-size: 0.75rem;
-            color: var(--text-light);
-            margin-bottom: 2px;
-            margin-left: 2px;
-        }
+    .row { display: flex; gap: 8px; }
+    .col { display: flex; flex-direction: column; gap: 6px; }
 
-        /* Input Area */
-        .chat-input-area {
-            padding: 1rem;
-            background: white;
-            border-top: 1px solid #E5E7EB;
-            display: flex;
-            gap: 10px;
-        }
-        .chat-input-area input {
-            flex-grow: 1;
-            padding: 0.75rem 1rem;
-            border: 1px solid #E5E7EB;
-            border-radius: 24px;
-            outline: none;
-            transition: border 0.3s;
-        }
-        .chat-input-area input:focus { border-color: var(--primary); }
-        .send-btn {
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 50%;
-            width: 45px;
-            height: 45px;
-            cursor: pointer;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            transition: transform 0.2s;
-        }
-        .send-btn:hover { transform: scale(1.05); }
-        
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
-    </style>
+    input, button {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      font-size: 14px;
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    input { flex: 1; min-width: 0; }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .section-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .friends-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .friend-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .friend-item.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .status-text {
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bubble {
+      max-width: 68%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+
+    .bubble.sent {
+      align-self: flex-end;
+      background: var(--sent);
+      color: #fff;
+    }
+
+    .bubble.received {
+      align-self: flex-start;
+      background: var(--recv);
+      color: var(--text);
+    }
+
+    .bubble.system {
+      align-self: center;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+
+    .meta {
+      font-size: 11px;
+      opacity: 0.75;
+      margin-bottom: 3px;
+    }
+
+    .composer {
+      padding: 14px 20px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+  </style>
 </head>
 <body>
-
-    <div class="app-container">
-        
-        <div id="login-screen">
-            <i class="fa-solid fa-bolt"></i>
-            <h2>Join the Chat</h2>
-            <div class="input-group">
-                <i class="fa-solid fa-user" style="color: var(--text-light); font-size: 1rem; margin: auto 0.5rem;"></i>
-                <input type="text" id="myUsername" placeholder="Enter your username" autocomplete="off">
-            </div>
-            <button class="btn-primary" onclick="connect()">Connect Now</button>
-        </div>
-
-        <div id="chat-screen">
-            <div class="chat-header">
-                <div>
-                    <i class="fa-solid fa-circle" style="color: #10B981; font-size: 0.6rem; margin-right: 5px;"></i>
-                    <span id="displayUsername" style="font-weight: 600;">User</span>
-                </div>
-                <input type="text" id="recipientName" class="recipient-input" placeholder="Texting who? (@username)">
-            </div>
-            
-            <div id="messageArea" class="chat-messages">
-                </div>
-
-            <div class="chat-input-area">
-                <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off" onkeypress="handleEnter(event)">
-                <button class="send-btn" onclick="sendMessage()">
-                    <i class="fa-solid fa-paper-plane"></i>
-                </button>
-            </div>
-        </div>
-
+  <aside class="sidebar">
+    <div class="col">
+      <div class="section-title">Your Identity</div>
+      <div class="row">
+        <input id="usernameInput" placeholder="Username" />
+        <button id="connectBtn" onclick="connectWs()">Connect</button>
+      </div>
+      <div id="connStatus" class="status-text">Disconnected</div>
     </div>
 
-    <script>
-        let stompClient = null;
-        let myUsername = "";
+    <div class="col">
+      <div class="section-title">Stranger Queue</div>
+      <div class="row">
+        <button onclick="findStranger()" style="flex:1;">Stranger</button>
+        <button class="danger" onclick="leaveStranger()">Leave</button>
+      </div>
+      <div id="strangerStatus" class="status-text"></div>
+    </div>
 
-        function connect() {
-            myUsername = document.getElementById('myUsername').value.trim();
-            if(!myUsername) return alert("Please enter a username!");
+    <div class="col" style="flex:1; min-height:0;">
+      <div class="section-title">Friends</div>
+      <div class="row">
+        <input id="friendInput" placeholder="Add friend username" />
+        <button class="secondary" onclick="addFriend()">Add</button>
+      </div>
+      <div id="friendsList" class="friends-list"></div>
+    </div>
 
-            // Use relative path so it works on localhost AND Ngrok
-            let socket = new SockJS('/ws');
-            stompClient = Stomp.over(socket);
+    <div class="row">
+      <button id="muteBtn" class="secondary" style="flex:1;" onclick="toggleMute()">🔔 Sound On</button>
+      <button class="secondary" onclick="openSettings()">⚙️ Settings</button>
+    </div>
+  </aside>
 
-            // Hide debug logs in the console to make it cleaner
-            stompClient.debug = null; 
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <strong id="activeChatTitle">Select a friend or click Stranger</strong>
+        <div id="activeModeHint" class="status-text">Direct / Stranger STOMP routing</div>
+      </div>
+      <button class="secondary" onclick="toggleTheme()">🌓 Theme</button>
+    </header>
 
-            stompClient.connect({}, function (frame) {
-                // UI Switch
-                document.getElementById('login-screen').style.display = 'none';
-                document.getElementById('chat-screen').style.display = 'flex';
-                document.getElementById('displayUsername').innerText = myUsername;
-                
-                // Subscribe to personal queue
-                stompClient.subscribe('/queue/' + myUsername, function (message) {
-                    let parsedMessage = JSON.parse(message.body);
-                    renderMessage(parsedMessage.sender, parsedMessage.content, 'received');
-                });
-            });
-        }
+    <section id="messageArea" class="messages"></section>
 
-        function sendMessage() {
-            let recipient = document.getElementById('recipientName').value.trim();
-            let content = document.getElementById('messageInput').value.trim();
+    <form class="composer" onsubmit="sendChatMessage(event)">
+      <input id="messageInput" placeholder="Type a message..." autocomplete="off" />
+      <button type="submit">Send</button>
+    </form>
+  </main>
 
-            if(stompClient && stompClient.connected && recipient && content) {
-                let chatMessage = {
-                    sender: myUsername,
-                    recipient: recipient,
-                    content: content
-                };
-                
-                stompClient.send("/app/chat.send", {}, JSON.stringify(chatMessage));
-                
-                // Render my own message on the right side
-                renderMessage("You", content, 'sent');
-                document.getElementById('messageInput').value = ''; // clear input
-            } else if (!recipient) {
-                alert("Please enter who you are texting in the top bar!");
-            }
-        }
+  <div id="settingsModal" class="modal-backdrop" onclick="backdropClose(event)">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between; align-items:center;">
+        <strong>Settings</strong>
+        <button class="secondary" onclick="closeSettings()">✕</button>
+      </div>
+      <label class="row" style="justify-content:space-between; align-items:center;">
+        <span>Dark / Light Mode</span>
+        <button class="secondary" onclick="toggleTheme()">Toggle</button>
+      </label>
+      <label class="row" style="justify-content:space-between; align-items:center;">
+        <span>Mute Notification Sound</span>
+        <input id="muteCheckbox" type="checkbox" style="flex:0;" onchange="setMuted(this.checked)" />
+      </label>
+      <button class="secondary" onclick="clearFriends()">Clear Saved Friends</button>
+    </div>
+  </div>
 
-        // Allow sending by pressing "Enter" on the keyboard
-        function handleEnter(event) {
-            if (event.key === "Enter") {
-                sendMessage();
-            }
-        }
+  <script>
+    let stompClient = null;
+    let myUsername = '';
+    let activeRecipient = '';
+    let strangerPartner = '';
+    let isMuted = localStorage.getItem('chat_muted') === 'true';
+    let friends = JSON.parse(localStorage.getItem('chat_friends') || '[]');
+    const conversations = {}; // { peerUsername: [ { sender, content, kind } ] }
 
-        function renderMessage(senderName, text, type) {
-            let messageArea = document.getElementById('messageArea');
-            
-            // Create container for the bubble
-            let messageWrapper = document.createElement('div');
-            messageWrapper.style.display = 'flex';
-            messageWrapper.style.flexDirection = 'column';
-            
-            // Create sender name label (only show if it's a received message)
-            if(type === 'received') {
-                let nameLabel = document.createElement('span');
-                nameLabel.className = 'sender-name';
-                nameLabel.innerText = senderName;
-                messageWrapper.appendChild(nameLabel);
-            }
+    // Restore theme & mute state
+    const savedTheme = localStorage.getItem('chat_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    syncMuteUi();
+    renderFriends();
 
-            // Create the bubble itself
-            let bubble = document.createElement('div');
-            bubble.className = `message ${type}`;
-            bubble.innerText = text;
-            
-            messageWrapper.appendChild(bubble);
-            messageArea.appendChild(messageWrapper);
+    function syncMuteUi() {
+      document.getElementById('muteBtn').textContent = isMuted ? '🔇 Muted' : '🔔 Sound On';
+      const cb = document.getElementById('muteCheckbox');
+      if (cb) cb.checked = isMuted;
+    }
 
-            // Auto-scroll to the bottom
-            messageArea.scrollTop = messageArea.scrollHeight;
-        }
-    </script>
+    function setMuted(muted) {
+      isMuted = muted;
+      localStorage.setItem('chat_muted', String(isMuted));
+      syncMuteUi();
+    }
+
+    function toggleMute() {
+      setMuted(!isMuted);
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('chat_theme', next);
+    }
+
+    function openSettings() {
+      syncMuteUi();
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function backdropClose(e) {
+      if (e.target.id === 'settingsModal') closeSettings();
+    }
+
+    function playNotificationSound() {
+      if (isMuted) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(680, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.18);
+      } catch (_) {}
+    }
+
+    function connectWs() {
+      const name = document.getElementById('usernameInput').value.trim();
+      if (!name) return;
+      myUsername = name;
+
+      if (stompClient && stompClient.connected) {
+        stompClient.disconnect(() => {});
+      }
+
+      const socket = new SockJS('/ws');
+      stompClient = Stomp.over(socket);
+      stompClient.debug = null;
+
+      stompClient.connect({}, () => {
+        document.getElementById('connStatus').textContent = `Connected as ${myUsername}`;
+        stompClient.subscribe('/queue/' + myUsername, (frame) => {
+          const data = JSON.parse(frame.body);
+
+          if (data.type === 'STRANGER_EVENT') {
+            handleStrangerEvent(data);
+            return;
+          }
+
+          const sender = data.sender;
+          const content = data.content;
+          if (!sender || sender === myUsername) return;
+
+          storeMessage(sender, sender, content, 'received');
+          if (activeRecipient === sender) {
+            appendBubble(sender, content, 'received');
+          }
+          playNotificationSound();
+        });
+      }, () => {
+        document.getElementById('connStatus').textContent = 'Connection failed';
+      });
+    }
+
+    function handleStrangerEvent(data) {
+      const statusEl = document.getElementById('strangerStatus');
+      if (data.status === 'WAITING') {
+        statusEl.textContent = 'Waiting in queue...';
+        appendSystemBubble('Searching for a stranger...');
+      } else if (data.status === 'MATCHED') {
+        strangerPartner = data.partner;
+        statusEl.textContent = `Matched with ${strangerPartner}`;
+        selectChat(strangerPartner, true);
+        appendSystemBubble(`Connected to stranger (${strangerPartner})`);
+        playNotificationSound();
+      } else if (data.status === 'PARTNER_LEFT') {
+        statusEl.textContent = 'Stranger left the chat.';
+        appendSystemBubble('Stranger disconnected.');
+        strangerPartner = '';
+      }
+    }
+
+    function findStranger() {
+      if (!stompClient || !stompClient.connected) {
+        connectWs();
+        setTimeout(() => sendStrangerJoin(), 400);
+        return;
+      }
+      sendStrangerJoin();
+    }
+
+    function sendStrangerJoin() {
+      if (!myUsername || !stompClient || !stompClient.connected) return;
+      stompClient.send('/app/stranger.join', {}, JSON.stringify({ username: myUsername }));
+    }
+
+    function leaveStranger() {
+      if (!myUsername || !stompClient || !stompClient.connected) return;
+      stompClient.send('/app/stranger.leave', {}, JSON.stringify({ username: myUsername }));
+      document.getElementById('strangerStatus').textContent = 'Left queue.';
+      strangerPartner = '';
+    }
+
+    function addFriend() {
+      const input = document.getElementById('friendInput');
+      const name = input.value.trim();
+      if (!name || name === myUsername) return;
+      if (!friends.includes(name)) {
+        friends.push(name);
+        localStorage.setItem('chat_friends', JSON.stringify(friends));
+        renderFriends();
+      }
+      input.value = '';
+      selectChat(name, false);
+    }
+
+    function clearFriends() {
+      friends = [];
+      localStorage.removeItem('chat_friends');
+      renderFriends();
+    }
+
+    function renderFriends() {
+      const list = document.getElementById('friendsList');
+      list.innerHTML = '';
+      friends.forEach((friend) => {
+        const el = document.createElement('div');
+        el.className = 'friend-item' + (activeRecipient === friend ? ' active' : '');
+        el.textContent = friend;
+        el.onclick = () => selectChat(friend, false);
+        list.appendChild(el);
+      });
+    }
+
+    function selectChat(peer, isStranger) {
+      activeRecipient = peer;
+      document.getElementById('activeChatTitle').textContent = isStranger ? `Stranger: ${peer}` : peer;
+      document.getElementById('activeModeHint').textContent = isStranger ? 'Random match session' : 'Friend DM';
+      renderFriends();
+      renderConversation(peer);
+    }
+
+    function storeMessage(peer, sender, content, kind) {
+      if (!conversations[peer]) conversations[peer] = [];
+      conversations[peer].push({ sender, content, kind });
+    }
+
+    function renderConversation(peer) {
+      const area = document.getElementById('messageArea');
+      area.innerHTML = '';
+      (conversations[peer] || []).forEach((m) => appendBubble(m.sender, m.content, m.kind));
+    }
+
+    function appendBubble(sender, content, kind) {
+      const area = document.getElementById('messageArea');
+      const el = document.createElement('div');
+      el.className = `bubble ${kind}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = sender;
+
+      const body = document.createElement('div');
+      body.textContent = content;
+
+      el.appendChild(meta);
+      el.appendChild(body);
+      area.appendChild(el);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function appendSystemBubble(text) {
+      const area = document.getElementById('messageArea');
+      const el = document.createElement('div');
+      el.className = 'bubble system';
+      el.textContent = text;
+      area.appendChild(el);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('messageInput');
+      const content = input.value.trim();
+      const recipient = activeRecipient || strangerPartner;
+
+      if (!content || !recipient || !myUsername) return;
+      if (!stompClient || !stompClient.connected) return;
+
+      const payload = {
+        sender: myUsername,
+        recipient,
+        content
+      };
+
+      stompClient.send('/app/chat.send', {}, JSON.stringify(payload));
+      storeMessage(recipient, 'You', content, 'sent');
+      appendBubble('You', content, 'sent');
+      input.value = '';
+    }
+  </script>
 </body>
 </html>
