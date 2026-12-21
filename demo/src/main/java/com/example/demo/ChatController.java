@@ -5,6 +5,7 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Collections;
 import java.util.Map;
 
 @RestController
@@ -29,7 +30,11 @@ public class ChatController {
         String recipient = recipientObj.toString().trim();
         if (recipient.isEmpty()) return;
 
-        messagingTemplate.convertAndSend("/queue/" + recipient, payload);
+        messagingTemplate.convertAndSend(
+                "/queue/" + recipient,
+                (Object) payload,
+                Collections.emptyMap()
+        );
     }
 
     @MessageMapping("/stranger.join")
