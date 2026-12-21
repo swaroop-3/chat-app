@@ -797,11 +797,26 @@
       });
     }
 
-    function selectFriend(friend) {
+    async function selectFriend(friend) {
       activeFriend = friend;
       document.getElementById('activeChatTitle').textContent = friend;
       document.getElementById('activeModeHint').textContent = 'Direct friend DM';
       renderFriends();
+
+      try {
+        const res = await fetch(
+          `/api/messages?userA=${encodeURIComponent(myUsername)}&userB=${encodeURIComponent(friend)}`
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          friendConversations[friend] = rows.map((m) => ({
+            sender: m.sender === myUsername ? 'You' : m.sender,
+            content: m.content,
+            kind: m.sender === myUsername ? 'sent' : 'received'
+          }));
+        }
+      } catch (_) {}
+
       renderFriendConversation(friend);
     }
 
