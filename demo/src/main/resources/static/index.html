@@ -480,7 +480,25 @@
     let audioCtx = null;
 
     let isMuted = localStorage.getItem('chat_muted') === 'true';
-    let friends = JSON.parse(localStorage.getItem('chat_friends') || '[]');
+    let friends = [];
+
+    function friendsStorageKey(username) {
+      return `chat_friends_${(username || '').trim().toLowerCase()}`;
+    }
+
+    function loadFriendsForUser(username) {
+      if (!username) {
+        friends = [];
+      } else {
+        friends = JSON.parse(localStorage.getItem(friendsStorageKey(username)) || '[]');
+      }
+      renderFriends();
+    }
+
+    function saveFriendsForUser() {
+      if (!myUsername) return;
+      localStorage.setItem(friendsStorageKey(myUsername), JSON.stringify(friends));
+    }
     const friendConversations = {};
     const strangerConversations = [];
 
@@ -531,6 +549,11 @@
         document.getElementById('meLabel').textContent = `${username} (Guest)`;
       }
 
+      activeFriend = '';
+      document.getElementById('activeChatTitle').textContent = 'Select a friend';
+      document.getElementById('messageArea').innerHTML = '';
+      loadFriendsForUser(myUsername);
+
       unlockAudio();
       document.getElementById('authGate').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
@@ -540,6 +563,9 @@
     function logoutToGate() {
       leaveStranger();
       myEmail = '';
+      activeFriend = '';
+      friends = [];
+      renderFriends();
       if (stompClient && stompClient.connected) {
         stompClient.disconnect(() => {});
       }
@@ -710,7 +736,10 @@
       profiles[myEmail] = newUsername;
       localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
 
+      const oldKey = friendsStorageKey(myUsername);
       myUsername = newUsername;
+      localStorage.setItem(friendsStorageKey(myUsername), JSON.stringify(friends));
+      localStorage.removeItem(oldKey);
       document.getElementById('meLabel').textContent = `${myUsername} (${myEmail})`;
       document.getElementById('authUsername').value = myUsername;
 
@@ -775,7 +804,7 @@
       if (!name || name === myUsername) return;
       if (!friends.includes(name)) {
         friends.push(name);
-        localStorage.setItem('chat_friends', JSON.stringify(friends));
+        saveFriendsForUser();
       }
       input.value = '';
       selectFriend(name);
