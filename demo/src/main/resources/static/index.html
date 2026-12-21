@@ -455,8 +455,16 @@
         <input id="muteCheckbox" type="checkbox" style="flex:0;" onchange="setMuted(this.checked)" />
       </label>
 
+      <div id="editUsernameSection" class="col hidden">
+        <label class="section-title" for="editUsernameInput">Edit Username</label>
+        <div class="row">
+          <input id="editUsernameInput" placeholder="New username" />
+          <button onclick="updateUsername()">Save</button>
+        </div>
+        <div id="editUsernameStatus" class="status-text"></div>
+      </div>
+
       <button class="secondary" onclick="playNotificationSound(true)">🔊 Test Notification Sound</button>
-      <button class="secondary" onclick="clearFriends()">Clear Saved Friends</button>
       <button class="danger" onclick="logoutToGate()">Switch Account / Logout</button>
     </div>
   </div>
@@ -466,6 +474,7 @@
     let authMode = 'guest';
     let stompClient = null;
     let myUsername = '';
+    let myEmail = '';
     let activeFriend = '';
     let strangerPartner = '';
     let audioCtx = null;
@@ -514,9 +523,11 @@
         localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
         localStorage.setItem('chat_last_email', email);
         myUsername = username;
+        myEmail = email;
         document.getElementById('meLabel').textContent = `${username} (${email})`;
       } else {
         myUsername = username;
+        myEmail = '';
         document.getElementById('meLabel').textContent = `${username} (Guest)`;
       }
 
@@ -528,6 +539,7 @@
 
     function logoutToGate() {
       leaveStranger();
+      myEmail = '';
       if (stompClient && stompClient.connected) {
         stompClient.disconnect(() => {});
       }
@@ -661,7 +673,49 @@
     function openSettings() {
       unlockAudio();
       syncMuteUi();
+
+      const editSection = document.getElementById('editUsernameSection');
+      const editInput = document.getElementById('editUsernameInput');
+      const editStatus = document.getElementById('editUsernameStatus');
+
+      if (authMode === 'email' && myEmail) {
+        editSection.classList.remove('hidden');
+        editInput.value = myUsername;
+        editStatus.textContent = '';
+      } else {
+        editSection.classList.add('hidden');
+      }
+
       document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function updateUsername() {
+      if (authMode !== 'email' || !myEmail) return;
+
+      const newUsername = document.getElementById('editUsernameInput').value.trim();
+      const statusEl = document.getElementById('editUsernameStatus');
+      if (!newUsername) {
+        statusEl.textContent = 'Username cannot be empty.';
+        return;
+      }
+
+      if (newUsername === myUsername) {
+        statusEl.textContent = 'Already using this username.';
+        return;
+      }
+
+      leaveStranger();
+
+      const profiles = JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}');
+      profiles[myEmail] = newUsername;
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+
+      myUsername = newUsername;
+      document.getElementById('meLabel').textContent = `${myUsername} (${myEmail})`;
+      document.getElementById('authUsername').value = myUsername;
+
+      connectWs();
+      statusEl.textContent = 'Username updated.';
     }
 
     function closeSettings() {
@@ -727,14 +781,6 @@
       selectFriend(name);
     }
 
-    function clearFriends() {
-      friends = [];
-      activeFriend = '';
-      localStorage.removeItem('chat_friends');
-      renderFriends();
-      document.getElementById('activeChatTitle').textContent = 'Select a friend';
-      document.getElementById('messageArea').innerHTML = '';
-    }
 
     function renderFriends() {
       const list = document.getElementById('friendsList');
