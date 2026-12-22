@@ -349,6 +349,71 @@
     }
     [data-theme="dark"] .badge { color: #131314; }
 
+    .nav-item.unread,
+    .recent-dm-row.unread {
+      background: var(--hover);
+      font-weight: 700;
+      border-color: var(--primary);
+    }
+    .recent-dm-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .recent-dm-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      font-size: 14px;
+    }
+    .recent-dm-row:hover { background: var(--hover); }
+    .recent-dm-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .recent-dm-preview {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .recent-dm-row.unread .recent-dm-preview {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .sidebar-section-card {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: grid;
+      gap: 10px;
+    }
+    .sidebar-section-card h4 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .sidebar-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
     /* Main Workspace Card */
     .main-area {
       grid-area: main;
@@ -654,6 +719,28 @@
 
       <div class="section-label">Direct messages</div>
       <div id="sidebarFriendsList"></div>
+
+      <div class="section-label">Contacts &amp; requests</div>
+      <div class="sidebar-section-card">
+        <div>
+          <h4>Add a friend</h4>
+          <form class="row" onsubmit="sendFriendRequest(event)">
+            <input id="addFriendInput" class="pill-input" type="text" placeholder="Username..." required />
+            <button type="submit" class="btn-tonal">Add</button>
+          </form>
+          <div id="friendReqStatus" class="status-text" style="margin-top:6px;"></div>
+        </div>
+
+        <div>
+          <h4>All friends</h4>
+          <div id="sidebarAllFriendsList" class="sidebar-stack"></div>
+        </div>
+
+        <div>
+          <h4>Sent requests</h4>
+          <div id="outgoingRequestsList" class="sidebar-stack status-text">No sent requests</div>
+        </div>
+      </div>
     </aside>
 
     <main class="main-area">
@@ -668,28 +755,14 @@
         </div>
 
         <div class="home-body">
-          <div class="card-box">
-            <h3>Add a friend</h3>
-            <form class="row" onsubmit="sendFriendRequest(event)">
-              <input id="addFriendInput" class="pill-input" type="text" placeholder="Enter exact username..." required />
-              <button type="submit" class="btn-tonal">Send request</button>
-            </form>
-            <div id="friendReqStatus" class="status-text" style="margin-top:8px;"></div>
-          </div>
-
-          <div class="card-box">
+          <div id="incomingRequestsCard" class="card-box hidden">
             <h3>Incoming friend requests</h3>
             <div id="incomingRequestsList" class="status-text">No pending requests</div>
           </div>
 
           <div class="card-box">
-            <h3>Friends</h3>
-            <div id="homeFriendsList" class="friends-grid"></div>
-          </div>
-
-          <div class="card-box">
-            <h3>Sent requests</h3>
-            <div id="outgoingRequestsList" class="status-text">No sent requests</div>
+            <h3>Recent DMs</h3>
+            <div id="recentDmsList" class="recent-dm-list"></div>
           </div>
         </div>
       </section>
@@ -755,6 +828,8 @@
     let strangerPartner = '';
     let friends = [];
     let friendConversations = {};
+    let unreadCounts = {};
+    let recentDmOrder = [];
     let strangerConversations = [];
     let stompClient = null;
 
@@ -925,6 +1000,14 @@
         });
       }
 
+      if (kind === 'received') {
+        recentDmOrder = [peerKey, ...recentDmOrder.filter((k) => k !== peerKey)];
+        if (!activeFriend || activeFriend.toLowerCase() !== peerKey) {
+          unreadCounts[peerKey] = (unreadCounts[peerKey] || 0) + 1;
+        }
+      }
+      renderRecentDms();
+
       if (activeFriend && activeFriend.toLowerCase() === peerKey) {
         renderFriendConversation(activeFriend);
       }
@@ -1007,8 +1090,10 @@
 
     function renderSidebarFriends() {
       const el = document.getElementById('sidebarFriendsList');
+      const allEl = document.getElementById('sidebarAllFriendsList');
       const filter = (document.getElementById('friendSearchInput')?.value || '').trim().toLowerCase();
       el.innerHTML = '';
+      if (allEl) allEl.innerHTML = '';
 
       const filtered = friends.filter((f) => {
         const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
@@ -1017,64 +1102,118 @@
 
       if (!filtered.length) {
         el.innerHTML = '<div class="status-text" style="padding:4px 14px;">No friends found</div>';
+        if (allEl) allEl.innerHTML = '<div class="status-text">No friends yet</div>';
         return;
       }
 
       filtered.forEach((f) => {
         const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
+        const key = name.toLowerCase();
+        const unread = unreadCounts[key] || 0;
+        const isActive = activeFriend.toLowerCase() === key;
+
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'nav-item' + (activeFriend.toLowerCase() === name.toLowerCase() ? ' active' : '');
-        btn.innerHTML = `<span class="avatar">${name.charAt(0)}</span><span>${name}</span>`;
+        btn.className = 'nav-item' + (isActive ? ' active' : '') + (unread > 0 ? ' unread' : '');
+        btn.innerHTML =
+          `<span class="avatar">${name.charAt(0)}</span>` +
+          `<span>${name}</span>` +
+          (unread > 0 ? `<span class="badge">${unread}</span>` : '');
         btn.addEventListener('click', () => selectFriend(name));
         el.appendChild(btn);
+
+        if (allEl) {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'nav-item' + (unread > 0 ? ' unread' : '');
+          row.innerHTML = `<span>${name}</span>` + (unread > 0 ? `<span class="badge">${unread}</span>` : '');
+          row.addEventListener('click', () => selectFriend(name));
+          allEl.appendChild(row);
+        }
       });
     }
 
     function renderHomeLists(accepted, incoming, outgoing) {
+      const incCard = document.getElementById('incomingRequestsCard');
       const inEl = document.getElementById('incomingRequestsList');
-      inEl.innerHTML = incoming.length ? '' : '<div class="status-text">No pending requests</div>';
-      incoming.forEach((req) => {
-        const row = document.createElement('div');
-        row.className = 'request-row';
-        row.innerHTML = `<span>${req.username}</span>`;
-        const btns = document.createElement('div');
-        btns.className = 'row';
-        const acc = document.createElement('button');
-        acc.type = 'button';
-        acc.className = 'btn-tonal';
-        acc.textContent = 'Accept';
-        acc.addEventListener('click', () => respondRequest(req.id, true));
-        const dec = document.createElement('button');
-        dec.type = 'button';
-        dec.className = 'btn-outline';
-        dec.textContent = 'Decline';
-        dec.addEventListener('click', () => respondRequest(req.id, false));
-        btns.append(acc, dec);
-        row.append(btns);
-        inEl.append(row);
-      });
-
-      const fEl = document.getElementById('homeFriendsList');
-      fEl.innerHTML = accepted.length ? '' : '<div class="status-text">No friends yet. Send a request above.</div>';
-      accepted.forEach((f) => {
-        const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
-        if (!name) return;
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'friend-card';
-        card.innerHTML = `<span class="avatar">${name.charAt(0)}</span><span>${name}</span>`;
-        card.addEventListener('click', () => selectFriend(name));
-        fEl.append(card);
-      });
+      if (incoming.length > 0) {
+        incCard.classList.remove('hidden');
+        inEl.innerHTML = '';
+        incoming.forEach((req) => {
+          const row = document.createElement('div');
+          row.className = 'request-row';
+          row.innerHTML = `<span>${req.username}</span>`;
+          const btns = document.createElement('div');
+          btns.className = 'row';
+          const acc = document.createElement('button');
+          acc.type = 'button';
+          acc.className = 'btn-tonal';
+          acc.textContent = 'Accept';
+          acc.addEventListener('click', () => respondRequest(req.id, true));
+          const dec = document.createElement('button');
+          dec.type = 'button';
+          dec.className = 'btn-outline';
+          dec.textContent = 'Decline';
+          dec.addEventListener('click', () => respondRequest(req.id, false));
+          btns.append(acc, dec);
+          row.append(btns);
+          inEl.append(row);
+        });
+      } else {
+        incCard.classList.add('hidden');
+      }
 
       const outEl = document.getElementById('outgoingRequestsList');
       outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
       outgoing.forEach((req) => {
         const item = document.createElement('div');
         item.className = 'status-text';
-        item.textContent = `Waiting for ${req.username} to accept...`;
+        item.textContent = `Waiting for ${req.username}...`;
         outEl.append(item);
+      });
+
+      renderRecentDms(accepted);
+    }
+
+    function renderRecentDms(acceptedList = friends) {
+      const el = document.getElementById('recentDmsList');
+      if (!el) return;
+      el.innerHTML = '';
+
+      const friendNames = (acceptedList || [])
+        .map((f) => (typeof f === 'string' ? f : (f?.username || '')).trim())
+        .filter(Boolean);
+
+      const ordered = [
+        ...recentDmOrder.filter((k) => friendNames.some((n) => n.toLowerCase() === k)),
+        ...friendNames
+          .map((n) => n.toLowerCase())
+          .filter((k) => !recentDmOrder.includes(k))
+      ];
+
+      if (!ordered.length) {
+        el.innerHTML = '<div class="status-text">No direct messages yet. Add a friend from the side panel.</div>';
+        return;
+      }
+
+      ordered.forEach((key) => {
+        const displayName = friendNames.find((n) => n.toLowerCase() === key) || key;
+        const convo = friendConversations[key] || [];
+        const lastMsg = convo[convo.length - 1];
+        const unread = unreadCounts[key] || 0;
+
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'recent-dm-row' + (unread > 0 ? ' unread' : '');
+        row.innerHTML =
+          `<span class="avatar">${displayName.charAt(0)}</span>` +
+          `<span class="recent-dm-meta">` +
+            `<span>${displayName}</span>` +
+            `<span class="recent-dm-preview">${lastMsg ? lastMsg.content : 'Start a conversation'}</span>` +
+          `</span>` +
+          (unread > 0 ? `<span class="badge">${unread}</span>` : '');
+        row.addEventListener('click', () => selectFriend(displayName));
+        el.appendChild(row);
       });
     }
 
@@ -1113,6 +1252,7 @@
 
       activeFriend = cleanFriend;
       const friendKey = cleanFriend.toLowerCase();
+      unreadCounts[friendKey] = 0;
 
       document.getElementById('homeView').classList.add('hidden');
       document.getElementById('strangerView').classList.add('hidden');
