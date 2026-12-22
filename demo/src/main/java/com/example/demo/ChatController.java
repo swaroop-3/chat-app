@@ -97,13 +97,13 @@ public class ChatController {
                 .map(f -> f.getSender().equals(key) ? f.getReceiver() : f.getSender())
                 .toList();
 
-        List> incoming = friendRequestRepository
+        List<Map<String, Object>> incoming = friendRequestRepository
                 .findByReceiverAndStatusOrderByUpdatedAtDesc(key, FriendRequest.Status.PENDING)
                 .stream()
                 .map(f -> Map.<String, Object>of("id", f.getId(), "username", f.getSender()))
                 .toList();
 
-        List> outgoing = friendRequestRepository
+        List<Map<String, Object>> outgoing = friendRequestRepository
                 .findBySenderAndStatusOrderByUpdatedAtDesc(key, FriendRequest.Status.PENDING)
                 .stream()
                 .map(f -> Map.<String, Object>of("id", f.getId(), "username", f.getReceiver()))
