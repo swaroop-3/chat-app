@@ -1129,12 +1129,18 @@
         });
       }
 
-      if (kind === 'received') {
-        recentDmOrder = [peerKey, ...recentDmOrder.filter((k) => k !== peerKey)];
-        if (!activeFriend || activeFriend.toLowerCase() !== peerKey) {
-          unreadCounts[peerKey] = (unreadCounts[peerKey] || 0) + 1;
-        }
+      touchRecentDm(peerKey);
+      const isViewingThisChat =
+        !document.getElementById('chatView')?.classList.contains('hidden') &&
+        activeFriend &&
+        activeFriend.toLowerCase() === peerKey;
+
+      if (kind === 'received' && !isViewingThisChat) {
+        unreadCounts[peerKey] = (unreadCounts[peerKey] || 0) + 1;
+      } else {
+        unreadCounts[peerKey] = 0;
       }
+      renderSidebarFriends();
       renderRecentDms();
 
       if (activeFriend && activeFriend.toLowerCase() === peerKey) {
@@ -1158,7 +1164,9 @@
           content: m.content,
           kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
         }));
+        if (rows && rows.length) touchRecentDm(friendKey);
         if (activeFriend && activeFriend.toLowerCase() === friendKey) {
+          markFriendRead(friendKey);
           renderFriendConversation(cleanFriend);
         }
       } catch (_) {}
@@ -1362,13 +1370,28 @@
       loadFriendsAndRequests();
     }
 
+    function markFriendRead(friendKey) {
+      const key = (friendKey || '').trim().toLowerCase();
+      if (!key) return;
+      unreadCounts[key] = 0;
+      renderSidebarFriends();
+      renderRecentDms();
+    }
+
+    function touchRecentDm(friendKey) {
+      const key = (friendKey || '').trim().toLowerCase();
+      if (!key) return;
+      recentDmOrder = [key, ...recentDmOrder.filter((k) => k !== key)];
+    }
+
     async function selectFriend(friend) {
       const cleanFriend = (friend || '').trim();
       if (!cleanFriend) return;
 
       activeFriend = cleanFriend;
       const friendKey = cleanFriend.toLowerCase();
-      unreadCounts[friendKey] = 0;
+      touchRecentDm(friendKey);
+      markFriendRead(friendKey);
 
       document.getElementById('homeView').classList.add('hidden');
       document.getElementById('strangerView').classList.add('hidden');
@@ -1379,7 +1402,6 @@
       document.getElementById('activeChatAvatar').textContent = cleanFriend.charAt(0);
       document.getElementById('activeModeHint').textContent = 'Direct message';
 
-      renderSidebarFriends();
       renderFriendConversation(cleanFriend);
 
       try {
@@ -1393,6 +1415,8 @@
           content: m.content,
           kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
         }));
+        if (rows && rows.length) touchRecentDm(friendKey);
+        markFriendRead(friendKey);
         renderFriendConversation(cleanFriend);
       } catch (err) {
         console.error('Failed to load DM history:', err);
@@ -1439,6 +1463,8 @@
       const friendKey = activeFriend.trim().toLowerCase();
       if (!friendConversations[friendKey]) friendConversations[friendKey] = [];
       friendConversations[friendKey].push({ sender: 'You', content, kind: 'sent' });
+      touchRecentDm(friendKey);
+      markFriendRead(friendKey);
       renderFriendConversation(activeFriend);
       input.value = '';
     }
