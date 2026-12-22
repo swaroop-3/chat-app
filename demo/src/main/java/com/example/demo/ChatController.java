@@ -43,7 +43,7 @@ public class ChatController {
     }
 
     @PostMapping("/api/users/login")
-    public ResponseEntity> login(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Map<String, Object>> login(@RequestBody Map<String, Object> body) {
         String rawUsername = str(body.get("username"));
         String rawEmail = str(body.get("email"));
         boolean guest = Boolean.TRUE.equals(body.get("guest"));
@@ -113,7 +113,7 @@ public class ChatController {
     }
 
     @PostMapping("/api/friends/request")
-    public ResponseEntity> sendFriendRequest(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> sendFriendRequest(@RequestBody Map<String, String> body) {
         String from = str(body.get("from")).toLowerCase();
         String to = str(body.get("to")).toLowerCase();
 
@@ -151,7 +151,7 @@ public class ChatController {
     }
 
     @PostMapping("/api/friends/respond")
-    public ResponseEntity> respondToRequest(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Map<String, Object>> respondToRequest(@RequestBody Map<String, Object> body) {
         Long requestId = Long.valueOf(body.get("requestId").toString());
         boolean accept = Boolean.TRUE.equals(body.get("accept"));
 
