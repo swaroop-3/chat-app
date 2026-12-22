@@ -837,13 +837,12 @@
       const userKey = myUsername.trim().toLowerCase();
 
       stompClient.connect({}, () => {
-        const subPayloads = [
+        const destinations = [
+          `/queue/${userKey}`,
           '/user/queue/messages',
-          `/user/${userKey}/queue/messages`,
-          `/topic/messages/${userKey}`,
-          `/topic/friends/${userKey}`
+          `/user/${userKey}/queue/messages`
         ];
-        subPayloads.forEach((dest) => {
+        destinations.forEach((dest) => {
           try {
             stompClient.subscribe(dest, (frame) => {
               handleIncomingMessage(JSON.parse(frame.body));
@@ -1225,6 +1224,11 @@
     }
 
     function findStranger() {
+      if (!stompClient || !stompClient.connected) {
+        document.getElementById('strangerStatus').textContent = 'Not connected to server yet.';
+        return;
+      }
+      const userKey = myUsername.trim().toLowerCase();
       strangerPartner = '';
       strangerSearching = true;
       strangerConversations = [];
@@ -1232,14 +1236,18 @@
       document.getElementById('strangerStatus').textContent = 'Looking for a stranger...';
       renderStrangerConversation();
 
-      sendStrangerAction(
-        ['/app/stranger.find', '/app/stranger.join', '/app/chat.stranger.find'],
-        { sender: myUsername, username: myUsername }
-      );
+      stompClient.send('/app/stranger.join', {}, JSON.stringify({
+        username: userKey,
+        sender: myUsername
+      }));
     }
 
     function skipStranger() {
-      const prevPartner = strangerPartner;
+      if (!stompClient || !stompClient.connected) {
+        document.getElementById('strangerStatus').textContent = 'Not connected to server yet.';
+        return;
+      }
+      const userKey = myUsername.trim().toLowerCase();
       strangerPartner = '';
       strangerSearching = true;
       strangerConversations = [];
@@ -1247,27 +1255,33 @@
       document.getElementById('strangerStatus').textContent = 'Skipping... finding next stranger';
       renderStrangerConversation();
 
-      sendStrangerAction(
-        ['/app/stranger.skip', '/app/stranger.next'],
-        { sender: myUsername, username: myUsername, partner: prevPartner }
-      );
-      sendStrangerAction(
-        ['/app/stranger.find', '/app/stranger.join', '/app/chat.stranger.find'],
-        { sender: myUsername, username: myUsername }
-      );
+      stompClient.send('/app/stranger.leave', {}, JSON.stringify({
+        username: userKey,
+        sender: myUsername
+      }));
+      setTimeout(() => {
+        if (stompClient && stompClient.connected && strangerSearching) {
+          stompClient.send('/app/stranger.join', {}, JSON.stringify({
+            username: userKey,
+            sender: myUsername
+          }));
+        }
+      }, 150);
     }
 
     function endStranger() {
-      const prevPartner = strangerPartner;
+      const userKey = myUsername.trim().toLowerCase();
       strangerPartner = '';
       strangerSearching = false;
       setStrangerButtons('idle');
       document.getElementById('strangerStatus').textContent = 'Stranger chat ended.';
 
-      sendStrangerAction(
-        ['/app/stranger.leave', '/app/stranger.end', '/app/chat.stranger.leave'],
-        { sender: myUsername, username: myUsername, partner: prevPartner }
-      );
+      if (stompClient && stompClient.connected) {
+        stompClient.send('/app/stranger.leave', {}, JSON.stringify({
+          username: userKey,
+          sender: myUsername
+        }));
+      }
     }
 
     function renderStrangerConversation() {
