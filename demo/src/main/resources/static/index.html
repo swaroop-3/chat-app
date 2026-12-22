@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,9 +8,9 @@
   <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
   <style>
     :root {
-      --bg: #f8fafd;
+      --shell-bg: #f0f4f9;
       --surface: #ffffff;
-      --sidebar: #f0f4f9;
+      --surface-alt: #f8fafd;
       --hover: #e1e9f4;
       --active: #c2e7ff;
       --active-text: #001d35;
@@ -22,14 +22,34 @@
       --sent-bg: #d3e3fd;
       --recv-bg: #f1f3f4;
       --danger: #b3261e;
-      --radius: 16px;
+      --pill-bg: #e9eef6;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    [data-theme="dark"] {
+      --shell-bg: #131314;
+      --surface: #1e1f20;
+      --surface-alt: #282a2c;
+      --hover: #333537;
+      --active: #004a77;
+      --active-text: #c2e7ff;
+      --text: #e3e3e3;
+      --muted: #a0a0a0;
+      --border: #3c4043;
+      --primary: #8ab4f8;
+      --primary-hover: #aecbfa;
+      --sent-bg: #004a77;
+      --recv-bg: #2d2e30;
+      --danger: #f28b82;
+      --pill-bg: #282a2c;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     }
 
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Google Sans", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      background: var(--shell-bg);
       color: var(--text);
       height: 100vh;
       overflow: hidden;
@@ -37,23 +57,23 @@
 
     .hidden { display: none !important; }
 
-    /* Login Overlay */
+    /* ---- Login ---- */
     #loginScreen {
       height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--sidebar);
+      background: var(--shell-bg);
       padding: 16px;
     }
     .login-card {
       width: 100%;
       max-width: 400px;
       background: var(--surface);
-      border-radius: 24px;
+      border-radius: 28px;
       padding: 32px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
       border: 1px solid var(--border);
+      box-shadow: var(--shadow);
     }
     .login-card h1 {
       margin: 0 0 6px;
@@ -61,13 +81,34 @@
       font-weight: 500;
     }
     .login-card p {
-      margin: 0 0 24px;
+      margin: 0 0 20px;
       color: var(--muted);
       font-size: 14px;
     }
-    .field {
-      margin-bottom: 14px;
+    .login-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--pill-bg);
+      border-radius: 24px;
+      padding: 4px;
+      margin-bottom: 18px;
     }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow);
+    }
+    .field { margin-bottom: 14px; }
     .field label {
       display: block;
       font-size: 12px;
@@ -80,12 +121,14 @@
       padding: 11px 14px;
       border-radius: 12px;
       border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
       font-size: 14px;
       outline: none;
     }
     .field input:focus {
       border-color: var(--primary);
-      box-shadow: 0 0 0 2px rgba(11, 87, 208, 0.15);
+      box-shadow: 0 0 0 2px rgba(11, 87, 208, 0.18);
     }
     .btn-primary {
       width: 100%;
@@ -98,28 +141,43 @@
       font-weight: 500;
       cursor: pointer;
     }
+    [data-theme="dark"] .btn-primary { color: #131314; }
     .btn-primary:hover { background: var(--primary-hover); }
-    .btn-secondary {
-      padding: 8px 14px;
+    .btn-tonal {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 20px;
+      background: var(--active);
+      color: var(--active-text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-outline {
+      padding: 7px 14px;
       border: 1px solid var(--border);
       border-radius: 20px;
-      background: var(--surface);
+      background: transparent;
       color: var(--text);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
     }
-    .btn-secondary:hover { background: var(--hover); }
-    .btn-sm {
-      padding: 6px 12px;
+    .btn-outline:hover { background: var(--hover); }
+    .btn-icon {
+      width: 40px;
+      height: 40px;
       border: none;
-      border-radius: 18px;
-      background: var(--primary);
-      color: #fff;
-      font-size: 12px;
-      font-weight: 500;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
+      font-size: 18px;
     }
+    .btn-icon:hover { background: var(--hover); color: var(--text); }
     .error-text {
       color: var(--danger);
       font-size: 13px;
@@ -127,44 +185,123 @@
       min-height: 18px;
     }
 
-    /* Main Google Chat Shell */
+    /* ---- Google Chat App Shell ---- */
     #appShell {
       display: grid;
-      grid-template-columns: 280px 1fr;
+      grid-template-rows: 64px 1fr;
+      grid-template-columns: 268px 1fr;
+      grid-template-areas:
+        "topbar topbar"
+        "sidebar main";
       height: 100vh;
-      background: var(--sidebar);
+    }
+    #appShell.sidebar-collapsed {
+      grid-template-columns: 0px 1fr;
+    }
+    #appShell.sidebar-collapsed .sidebar {
+      overflow: hidden;
+      padding: 0;
+      border: none;
     }
 
-    /* Left Sidebar */
-    .sidebar {
+    /* Top Bar */
+    .topbar {
+      grid-area: topbar;
       display: flex;
-      flex-direction: column;
-      padding: 12px 10px;
-      border-right: 1px solid transparent;
-      overflow-y: auto;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--shell-bg);
     }
     .brand {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 6px 12px 14px;
-      font-size: 18px;
+      gap: 8px;
+      font-size: 20px;
       font-weight: 500;
+      min-width: 180px;
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: #00ac47;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .search-pill {
+      flex: 1;
+      max-width: 560px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--pill-bg);
+      border-radius: 24px;
+      padding: 0 16px;
+      height: 44px;
+    }
+    .search-pill input {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      width: 100%;
+      font-size: 14px;
+      outline: none;
+    }
+    .topbar-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .user-pill {
-      font-size: 12px;
-      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px 4px 4px;
       background: var(--surface);
-      padding: 4px 10px;
-      border-radius: 16px;
       border: 1px solid var(--border);
+      border-radius: 24px;
+      font-size: 13px;
+      font-weight: 500;
     }
+
+    /* Left Sidebar */
+    .sidebar {
+      grid-area: sidebar;
+      display: flex;
+      flex-direction: column;
+      padding: 4px 12px 12px;
+      overflow-y: auto;
+      background: var(--shell-bg);
+    }
+    .new-chat-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      align-self: flex-start;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 16px;
+      background: var(--active);
+      color: var(--active-text);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      margin: 4px 0 14px;
+      box-shadow: var(--shadow);
+    }
+    .new-chat-btn:hover { filter: brightness(0.96); }
     .nav-item {
       width: 100%;
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
+      gap: 12px;
+      padding: 8px 14px;
       border: none;
       background: transparent;
       border-radius: 24px;
@@ -181,12 +318,10 @@
       font-weight: 600;
     }
     .section-label {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
       color: var(--muted);
-      padding: 14px 14px 6px;
+      padding: 16px 14px 6px;
     }
     .avatar {
       width: 28px;
@@ -202,20 +337,25 @@
       flex-shrink: 0;
       text-transform: uppercase;
     }
+    .avatar.green { background: #1e8e3e; }
     .badge {
       margin-left: auto;
       background: var(--primary);
       color: #fff;
       font-size: 11px;
+      font-weight: 600;
       padding: 1px 7px;
       border-radius: 12px;
     }
+    [data-theme="dark"] .badge { color: #131314; }
 
-    /* Right Workspace Card */
+    /* Main Workspace Card */
     .main-area {
-      padding: 10px 12px 10px 0;
-      height: 100vh;
+      grid-area: main;
+      padding: 0 16px 16px 4px;
       display: flex;
+      min-width: 0;
+      min-height: 0;
     }
     .panel {
       flex: 1;
@@ -225,106 +365,105 @@
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--border);
+      min-width: 0;
     }
-
-    /* Home View */
     .panel-header {
+      height: 60px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 20px;
+      padding: 0 20px;
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
     .panel-header h2 {
       margin: 0;
-      font-size: 18px;
-      font-weight: 500;
+      font-size: 16px;
+      font-weight: 600;
     }
     .sub-hint {
       font-size: 12px;
       color: var(--muted);
     }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Home Content */
     .home-body {
       padding: 20px;
       overflow-y: auto;
       flex: 1;
       display: grid;
-      gap: 20px;
+      gap: 16px;
       align-content: start;
     }
     .card-box {
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 16px;
-      background: #fbfcfe;
+      background: var(--surface-alt);
     }
     .card-box h3 {
       margin: 0 0 10px;
       font-size: 14px;
       font-weight: 600;
-      color: var(--text);
     }
-    .row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-    .row input {
+    .pill-input {
       flex: 1;
-      padding: 9px 14px;
+      padding: 10px 16px;
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 24px;
+      background: var(--surface);
+      color: var(--text);
       font-size: 14px;
       outline: none;
     }
+    .pill-input:focus { border-color: var(--primary); }
     .request-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 8px 0;
-      border-bottom: 1px solid #eef0f2;
+      border-bottom: 1px solid var(--border);
     }
     .request-row:last-child { border-bottom: none; }
     .friends-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
       gap: 10px;
     }
     .friend-card {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 12px;
+      padding: 10px 14px;
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       background: var(--surface);
+      color: var(--text);
       cursor: pointer;
       text-align: left;
       font-size: 14px;
-      color: var(--text);
     }
-    .friend-card:hover {
-      background: var(--hover);
-      border-color: #c7d6eb;
-    }
-    .status-text {
-      color: var(--muted);
-      font-size: 13px;
-    }
+    .friend-card:hover { background: var(--hover); }
+    .status-text { color: var(--muted); font-size: 13px; }
 
-    /* Chat DM View */
+    /* Chat Messages & Pill Composer */
     .messages {
       flex: 1;
       overflow-y: auto;
       padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     .msg {
-      max-width: 70%;
+      max-width: 72%;
       padding: 10px 14px;
-      border-radius: 16px;
+      border-radius: 18px;
       font-size: 14px;
       line-height: 1.4;
       word-wrap: break-word;
@@ -344,59 +483,84 @@
       color: var(--muted);
       margin-bottom: 2px;
     }
+    .composer-wrap {
+      padding: 10px 16px 14px;
+      flex-shrink: 0;
+    }
     .composer {
-      padding: 12px 16px;
-      border-top: 1px solid var(--border);
       display: flex;
-      gap: 10px;
       align-items: center;
+      gap: 8px;
+      background: var(--pill-bg);
+      border-radius: 28px;
+      padding: 6px 8px 6px 18px;
     }
     .composer input {
       flex: 1;
-      padding: 12px 18px;
-      border-radius: 24px;
-      border: 1px solid var(--border);
-      background: var(--bg);
+      border: none;
+      background: transparent;
+      color: var(--text);
       font-size: 14px;
       outline: none;
+      padding: 8px 0;
     }
-    .composer input:focus {
-      background: var(--surface);
-      border-color: var(--primary);
-    }
-    .send-btn {
-      padding: 10px 20px;
+    .send-icon-btn {
+      width: 36px;
+      height: 36px;
       border: none;
-      border-radius: 24px;
-      background: var(--primary);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 500;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
+      font-size: 18px;
     }
-    .send-btn:hover { background: var(--primary-hover); }
+    .send-icon-btn:hover { background: var(--hover); }
 
-    @media (max-width: 720px) {
-      #appShell { grid-template-columns: 1fr; }
-      .sidebar { display: none; }
+    @media (max-width: 768px) {
+      #appShell {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "topbar"
+          "main";
+      }
+      .sidebar {
+        position: fixed;
+        top: 64px;
+        left: 0;
+        bottom: 0;
+        width: 268px;
+        z-index: 20;
+        box-shadow: var(--shadow);
+      }
+      #appShell.sidebar-collapsed .sidebar { display: none; }
       .main-area { padding: 0; }
-      .panel { border-radius: 0; border: none; }
+      .panel { border-radius: 0; border-left: none; border-right: none; }
+      .search-pill { display: none; }
     }
   </style>
 </head>
 <body>
 
-  <!-- LOGIN -->
+  <!-- LOGIN (Email + Guest preserved) -->
   <div id="loginScreen">
     <div class="login-card">
       <h1>Chat</h1>
-      <p>Sign in with your username and email to message friends.</p>
+      <p>Sign in with your email or continue as a guest.</p>
+
+      <div class="login-tabs">
+        <button type="button" id="tabEmail" class="tab-btn active" onclick="setLoginMode('email')">Email Login</button>
+        <button type="button" id="tabGuest" class="tab-btn" onclick="setLoginMode('guest')">Guest Login</button>
+      </div>
+
       <form id="loginForm">
         <div class="field">
           <label for="loginUsername">Username</label>
           <input id="loginUsername" type="text" placeholder="e.g. alice" required />
         </div>
-        <div class="field">
+        <div class="field" id="emailFieldWrap">
           <label for="loginEmail">Email</label>
           <input id="loginEmail" type="email" placeholder="alice@example.com" required />
         </div>
@@ -406,17 +570,44 @@
     </div>
   </div>
 
-  <!-- APP SHELL -->
+  <!-- GOOGLE CHAT LAYOUT SHELL -->
   <div id="appShell" class="hidden">
-    <aside class="sidebar">
+    <header class="topbar">
+      <button type="button" class="btn-icon" title="Toggle menu" onclick="toggleSidebar()">☰</button>
       <div class="brand">
+        <span class="brand-dot">C</span>
         <span>Chat</span>
-        <span id="meBadge" class="user-pill"></span>
       </div>
 
+      <div class="search-pill">
+        <span>⌕</span>
+        <input id="friendSearchInput" type="text" placeholder="Search friends" oninput="renderSidebarFriends()" />
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="themeToggleBtn" class="btn-icon" title="Toggle dark/light mode" onclick="toggleTheme()">🌙</button>
+        <div class="user-pill">
+          <span id="meAvatar" class="avatar green">U</span>
+          <span id="meBadge"></span>
+        </div>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <button type="button" class="new-chat-btn" onclick="focusAddFriend()">
+        <span>＋</span>
+        <span>New chat</span>
+      </button>
+
       <button type="button" id="navHomeBtn" class="nav-item active" onclick="showHomeView()">
+        <span>⌂</span>
         <span>Home</span>
         <span id="reqBadge" class="badge hidden">0</span>
+      </button>
+
+      <button type="button" id="navStrangerBtn" class="nav-item" onclick="showStrangerView()">
+        <span>⇄</span>
+        <span>Stranger chat</span>
       </button>
 
       <div class="section-label">Direct messages</div>
@@ -429,17 +620,17 @@
         <div class="panel-header">
           <div>
             <h2>Home</h2>
-            <div class="sub-hint">Manage friend requests and start a direct message</div>
+            <div class="sub-hint">Friend requests and direct messages</div>
           </div>
-          <button type="button" class="btn-secondary" onclick="loadFriendsAndRequests()">Refresh</button>
+          <button type="button" class="btn-outline" onclick="loadFriendsAndRequests()">Refresh</button>
         </div>
 
         <div class="home-body">
           <div class="card-box">
             <h3>Add a friend</h3>
-            <form id="addFriendForm" class="row" onsubmit="sendFriendRequest(event)">
-              <input id="addFriendInput" type="text" placeholder="Enter exact username..." required />
-              <button type="submit" class="btn-sm">Send request</button>
+            <form class="row" onsubmit="sendFriendRequest(event)">
+              <input id="addFriendInput" class="pill-input" type="text" placeholder="Enter exact username..." required />
+              <button type="submit" class="btn-tonal">Send request</button>
             </form>
             <div id="friendReqStatus" class="status-text" style="margin-top:8px;"></div>
           </div>
@@ -461,11 +652,12 @@
         </div>
       </section>
 
-      <!-- DM CHAT VIEW -->
+      <!-- FRIEND DM VIEW -->
       <section id="chatView" class="panel hidden">
         <div class="panel-header">
           <div class="row">
-            <button type="button" class="btn-secondary" onclick="showHomeView()">← Back</button>
+            <button type="button" class="btn-icon" title="Back to Home" onclick="showHomeView()">←</button>
+            <span id="activeChatAvatar" class="avatar">F</span>
             <div>
               <h2 id="activeChatTitle">Friend</h2>
               <div id="activeModeHint" class="sub-hint">Direct message</div>
@@ -475,22 +667,89 @@
 
         <div id="messagesList" class="messages"></div>
 
-        <form class="composer" onsubmit="sendFriendMessage(event)">
-          <input id="messageInput" type="text" placeholder="History is on" autocomplete="off" />
-          <button type="submit" class="send-btn">Send</button>
-        </form>
+        <div class="composer-wrap">
+          <form class="composer" onsubmit="sendFriendMessage(event)">
+            <input id="messageInput" type="text" placeholder="History is on" autocomplete="off" />
+            <button type="submit" class="send-icon-btn" title="Send">➤</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- STRANGER CHAT VIEW -->
+      <section id="strangerView" class="panel hidden">
+        <div class="panel-header">
+          <div class="row">
+            <button type="button" class="btn-icon" title="Back to Home" onclick="showHomeView()">←</button>
+            <div>
+              <h2>Stranger chat</h2>
+              <div id="strangerStatus" class="sub-hint">Click Find stranger to start</div>
+            </div>
+          </div>
+          <div class="row">
+            <button type="button" id="findStrangerBtn" class="btn-tonal" onclick="findStranger()">Find stranger</button>
+            <button type="button" id="stopStrangerBtn" class="btn-outline hidden" onclick="stopStranger()">Stop</button>
+          </div>
+        </div>
+
+        <div id="strangerMessagesList" class="messages">
+          <div class="status-text">You are not connected to a stranger yet.</div>
+        </div>
+
+        <div class="composer-wrap">
+          <form class="composer" onsubmit="sendStrangerMessage(event)">
+            <input id="strangerInput" type="text" placeholder="Message stranger..." autocomplete="off" />
+            <button type="submit" class="send-icon-btn" title="Send">➤</button>
+          </form>
+        </div>
       </section>
     </main>
   </div>
 
   <script>
+    let loginMode = 'email';
     let myUsername = '';
     let activeFriend = '';
+    let strangerPartner = '';
     let friends = [];
     let friendConversations = {};
+    let strangerConversations = [];
     let stompClient = null;
 
-    // Login
+    // Theme init
+    (function initTheme() {
+      const saved = localStorage.getItem('chat-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+      document.getElementById('themeToggleBtn').textContent = saved === 'dark' ? '☀' : '🌙';
+    })();
+
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('chat-theme', next);
+      document.getElementById('themeToggleBtn').textContent = next === 'dark' ? '☀' : '🌙';
+    }
+
+    function toggleSidebar() {
+      document.getElementById('appShell').classList.toggle('sidebar-collapsed');
+    }
+
+    function setLoginMode(mode) {
+      loginMode = mode;
+      document.getElementById('tabEmail').classList.toggle('active', mode === 'email');
+      document.getElementById('tabGuest').classList.toggle('active', mode === 'guest');
+      const wrap = document.getElementById('emailFieldWrap');
+      const emailInput = document.getElementById('loginEmail');
+      if (mode === 'guest') {
+        wrap.classList.add('hidden');
+        emailInput.required = false;
+      } else {
+        wrap.classList.remove('hidden');
+        emailInput.required = true;
+      }
+    }
+
+    // Login (Email or Guest)
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('loginError');
@@ -498,12 +757,13 @@
 
       const username = document.getElementById('loginUsername').value.trim();
       const email = document.getElementById('loginEmail').value.trim();
+      const isGuest = loginMode === 'guest';
 
       try {
         const res = await fetch('/api/users/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, email })
+          body: JSON.stringify({ username, email: isGuest ? '' : email, guest: isGuest })
         });
         const data = await res.json();
         if (!res.ok || data.ok === false) {
@@ -513,6 +773,7 @@
 
         myUsername = (data.username || username).trim();
         document.getElementById('meBadge').textContent = myUsername;
+        document.getElementById('meAvatar').textContent = myUsername.charAt(0);
         document.getElementById('loginScreen').classList.add('hidden');
         document.getElementById('appShell').classList.remove('hidden');
 
@@ -529,12 +790,10 @@
       stompClient.debug = null;
       stompClient.connect({}, () => {
         stompClient.subscribe(`/user/${myUsername.toLowerCase()}/queue/messages`, (frame) => {
-          const msg = JSON.parse(frame.body);
-          handleIncomingMessage(msg);
+          handleIncomingMessage(JSON.parse(frame.body));
         });
         stompClient.subscribe(`/topic/messages/${myUsername.toLowerCase()}`, (frame) => {
-          const msg = JSON.parse(frame.body);
-          handleIncomingMessage(msg);
+          handleIncomingMessage(JSON.parse(frame.body));
         });
       });
     }
@@ -544,33 +803,71 @@
         loadFriendsAndRequests();
         return;
       }
+      if (msg.type === 'STRANGER_MATCH') {
+        strangerPartner = msg.partner || msg.sender || '';
+        strangerConversations = [];
+        document.getElementById('strangerStatus').textContent = `Connected to ${strangerPartner}`;
+        document.getElementById('stopStrangerBtn').classList.remove('hidden');
+        renderStrangerConversation();
+        return;
+      }
+      if (msg.type === 'STRANGER_LEFT') {
+        strangerPartner = '';
+        document.getElementById('strangerStatus').textContent = 'Stranger disconnected.';
+        document.getElementById('stopStrangerBtn').classList.add('hidden');
+        return;
+      }
       if (msg.type === 'ERROR_EVENT') {
         alert(msg.content || msg.error || 'Action blocked.');
         return;
       }
+      if (msg.isStranger) {
+        strangerConversations.push({ sender: msg.sender || 'Stranger', content: msg.content, kind: 'received' });
+        renderStrangerConversation();
+        return;
+      }
+
       const sender = (msg.sender || '').trim();
       const senderKey = sender.toLowerCase();
       if (!senderKey || senderKey === myUsername.toLowerCase()) return;
 
       if (!friendConversations[senderKey]) friendConversations[senderKey] = [];
-      friendConversations[senderKey].push({
-        sender,
-        content: msg.content,
-        kind: 'received'
-      });
+      friendConversations[senderKey].push({ sender, content: msg.content, kind: 'received' });
 
       if (activeFriend && activeFriend.toLowerCase() === senderKey) {
         renderFriendConversation(activeFriend);
       }
     }
 
+    function clearActiveNav() {
+      document.getElementById('navHomeBtn').classList.remove('active');
+      document.getElementById('navStrangerBtn').classList.remove('active');
+    }
+
     function showHomeView() {
       activeFriend = '';
       document.getElementById('chatView').classList.add('hidden');
+      document.getElementById('strangerView').classList.add('hidden');
       document.getElementById('homeView').classList.remove('hidden');
+      clearActiveNav();
       document.getElementById('navHomeBtn').classList.add('active');
       renderSidebarFriends();
       loadFriendsAndRequests();
+    }
+
+    function showStrangerView() {
+      activeFriend = '';
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('chatView').classList.add('hidden');
+      document.getElementById('strangerView').classList.remove('hidden');
+      clearActiveNav();
+      document.getElementById('navStrangerBtn').classList.add('active');
+      renderSidebarFriends();
+    }
+
+    function focusAddFriend() {
+      showHomeView();
+      setTimeout(() => document.getElementById('addFriendInput')?.focus(), 50);
     }
 
     async function loadFriendsAndRequests() {
@@ -597,14 +894,21 @@
 
     function renderSidebarFriends() {
       const el = document.getElementById('sidebarFriendsList');
+      const filter = (document.getElementById('friendSearchInput')?.value || '').trim().toLowerCase();
       el.innerHTML = '';
-      if (!friends.length) {
-        el.innerHTML = '<div class="status-text" style="padding:4px 14px;">No friends yet</div>';
+
+      const filtered = friends.filter((f) => {
+        const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
+        return name && name.toLowerCase().includes(filter);
+      });
+
+      if (!filtered.length) {
+        el.innerHTML = '<div class="status-text" style="padding:4px 14px;">No friends found</div>';
         return;
       }
-      friends.forEach((f) => {
+
+      filtered.forEach((f) => {
         const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
-        if (!name) return;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'nav-item' + (activeFriend.toLowerCase() === name.toLowerCase() ? ' active' : '');
@@ -625,12 +929,12 @@
         btns.className = 'row';
         const acc = document.createElement('button');
         acc.type = 'button';
-        acc.className = 'btn-sm';
+        acc.className = 'btn-tonal';
         acc.textContent = 'Accept';
         acc.addEventListener('click', () => respondRequest(req.id, true));
         const dec = document.createElement('button');
         dec.type = 'button';
-        dec.className = 'btn-secondary';
+        dec.className = 'btn-outline';
         dec.textContent = 'Decline';
         dec.addEventListener('click', () => respondRequest(req.id, false));
         btns.append(acc, dec);
@@ -698,9 +1002,12 @@
       const friendKey = cleanFriend.toLowerCase();
 
       document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('strangerView').classList.add('hidden');
       document.getElementById('chatView').classList.remove('hidden');
-      document.getElementById('navHomeBtn').classList.remove('active');
+      clearActiveNav();
+
       document.getElementById('activeChatTitle').textContent = cleanFriend;
+      document.getElementById('activeChatAvatar').textContent = cleanFriend.charAt(0);
       document.getElementById('activeModeHint').textContent = 'Direct message';
 
       renderSidebarFriends();
@@ -733,7 +1040,6 @@
         el.innerHTML = `<div class="status-text">Start a conversation with ${friend}.</div>`;
         return;
       }
-
       rows.forEach((m) => {
         const div = document.createElement('div');
         div.className = `msg ${m.kind}`;
@@ -765,6 +1071,56 @@
       if (!friendConversations[friendKey]) friendConversations[friendKey] = [];
       friendConversations[friendKey].push({ sender: 'You', content, kind: 'sent' });
       renderFriendConversation(activeFriend);
+      input.value = '';
+    }
+
+    // Stranger chat
+    function findStranger() {
+      if (!stompClient || !stompClient.connected) return;
+      document.getElementById('strangerStatus').textContent = 'Looking for a stranger...';
+      stompClient.send('/app/stranger.find', {}, JSON.stringify({ sender: myUsername }));
+    }
+
+    function stopStranger() {
+      if (!stompClient || !stompClient.connected) return;
+      stompClient.send('/app/stranger.leave', {}, JSON.stringify({ sender: myUsername, partner: strangerPartner }));
+      strangerPartner = '';
+      document.getElementById('strangerStatus').textContent = 'Disconnected.';
+      document.getElementById('stopStrangerBtn').classList.add('hidden');
+    }
+
+    function renderStrangerConversation() {
+      const el = document.getElementById('strangerMessagesList');
+      el.innerHTML = '';
+      if (!strangerConversations.length) {
+        el.innerHTML = '<div class="status-text">Connected! Say hi to the stranger.</div>';
+        return;
+      }
+      strangerConversations.forEach((m) => {
+        const div = document.createElement('div');
+        div.className = `msg ${m.kind}`;
+        div.innerHTML = `<div class="msg-meta">${m.kind === 'sent' ? 'You' : 'Stranger'}</div><div></div>`;
+        div.lastChild.textContent = m.content;
+        el.appendChild(div);
+      });
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function sendStrangerMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('strangerInput');
+      const content = input.value.trim();
+      if (!content || !strangerPartner || !stompClient || !stompClient.connected) return;
+
+      stompClient.send('/app/chat.send', {}, JSON.stringify({
+        sender: myUsername,
+        recipient: strangerPartner,
+        content,
+        isStranger: true
+      }));
+
+      strangerConversations.push({ sender: 'You', content, kind: 'sent' });
+      renderStrangerConversation();
       input.value = '';
     }
   </script>
