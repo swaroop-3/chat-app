@@ -960,7 +960,8 @@
       stompClient.send('/app/chat.send', {}, JSON.stringify({
         sender: myUsername,
         recipient: activeFriend,
-        content
+        content,
+        isStranger: false
       }));
 
       const friendKey = activeFriend.trim().toLowerCase();
@@ -1033,10 +1034,14 @@
       const fEl = document.getElementById('homeFriendsList');
       fEl.innerHTML = accepted.length ? '' : '<div class="status-text">No friends yet. Send a request above.</div>';
       accepted.forEach((f) => {
-        const item = document.createElement('div');
+        const friendName = (typeof f === 'string' ? f : (f?.username || '')).trim();
+        if (!friendName) return;
+
+        const item = document.createElement('button');
+        item.type = 'button';
         item.className = 'friend-item';
-        item.textContent = f;
-        item.onclick = () => selectFriend(f);
+        item.textContent = friendName;
+        item.addEventListener('click', () => selectFriend(friendName));
         fEl.append(item);
       });
 
