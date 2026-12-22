@@ -1,895 +1,693 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chat Dashboard</title>
+  <title>Chat</title>
   <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-2: #0b1220;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --border: #334155;
-      --accent: #6366f1;
-      --accent-hover: #4f46e5;
-      --sent: #4f46e5;
-      --recv: #334155;
-      --danger: #dc2626;
-    }
-
-    [data-theme="light"] {
-      --bg: #f1f5f9;
-      --panel: #ffffff;
-      --panel-2: #f8fafc;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #cbd5e1;
-      --accent: #4f46e5;
-      --accent-hover: #4338ca;
-      --sent: #4f46e5;
-      --recv: #e2e8f0;
-      --danger: #dc2626;
+      --bg: #f8fafd;
+      --surface: #ffffff;
+      --sidebar: #f0f4f9;
+      --hover: #e1e9f4;
+      --active: #c2e7ff;
+      --active-text: #001d35;
+      --text: #1f1f1f;
+      --muted: #5e5e5e;
+      --border: #e0e3e7;
+      --primary: #0b57d0;
+      --primary-hover: #0842a0;
+      --sent-bg: #d3e3fd;
+      --recv-bg: #f1f3f4;
+      --danger: #b3261e;
+      --radius: 16px;
     }
 
     * { box-sizing: border-box; }
-
     body {
       margin: 0;
-      height: 100dvh;
-      display: flex;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: "Google Sans", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
+      height: 100vh;
       overflow: hidden;
     }
 
     .hidden { display: none !important; }
 
-    /* Entry / Login Gate */
-    .auth-gate {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: var(--bg);
+    /* Login Overlay */
+    #loginScreen {
+      height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
+      background: var(--sidebar);
       padding: 16px;
     }
-
-    .auth-card {
+    .login-card {
       width: 100%;
       max-width: 400px;
-      background: var(--panel);
+      background: var(--surface);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+      border: 1px solid var(--border);
+    }
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 500;
+    }
+    .login-card p {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .field input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      outline: none;
+    }
+    .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(11, 87, 208, 0.15);
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 24px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: var(--hover); }
+    .btn-sm {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 18px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .error-text {
+      color: var(--danger);
+      font-size: 13px;
+      margin-top: 10px;
+      min-height: 18px;
+    }
+
+    /* Main Google Chat Shell */
+    #appShell {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      height: 100vh;
+      background: var(--sidebar);
+    }
+
+    /* Left Sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px;
+      border-right: 1px solid transparent;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px 14px;
+      font-size: 18px;
+      font-weight: 500;
+    }
+    .user-pill {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      padding: 4px 10px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border: none;
+      background: transparent;
+      border-radius: 24px;
+      font-size: 14px;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      margin-bottom: 2px;
+    }
+    .nav-item:hover { background: var(--hover); }
+    .nav-item.active {
+      background: var(--active);
+      color: var(--active-text);
+      font-weight: 600;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      padding: 14px 14px 6px;
+    }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #1a73e8;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
+    .badge {
+      margin-left: auto;
+      background: var(--primary);
+      color: #fff;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 12px;
+    }
+
+    /* Right Workspace Card */
+    .main-area {
+      padding: 10px 12px 10px 0;
+      height: 100vh;
+      display: flex;
+    }
+    .panel {
+      flex: 1;
+      background: var(--surface);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    /* Home View */
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 500;
+    }
+    .sub-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .home-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+      display: grid;
+      gap: 20px;
+      align-content: start;
+    }
+    .card-box {
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .tab-btn.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
-    }
-
-    /* App Shell */
-    .app-shell {
-      display: flex;
-      width: 100%;
-      height: 100dvh;
-      position: relative;
-    }
-
-    .sidebar {
-      width: 290px;
-      flex-shrink: 0;
-      background: var(--panel);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
       padding: 16px;
-      gap: 14px;
-      z-index: 30;
+      background: #fbfcfe;
     }
-
-    .sidebar-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.5);
-      z-index: 25;
-    }
-
-    .row { display: flex; gap: 8px; }
-    .col { display: flex; flex-direction: column; gap: 6px; }
-
-    input, button {
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      padding: 9px 11px;
+    .card-box h3 {
+      margin: 0 0 10px;
       font-size: 14px;
-      background: var(--panel-2);
-      color: var(--text);
-    }
-
-    input { flex: 1; min-width: 0; }
-
-    button {
-      cursor: pointer;
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
       font-weight: 600;
-      white-space: nowrap;
-    }
-
-    button:hover { background: var(--accent-hover); }
-    button.secondary {
-      background: transparent;
       color: var(--text);
-      border-color: var(--border);
     }
-    button.danger {
-      background: var(--danger);
-      border-color: var(--danger);
-    }
-
-    .section-title {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-    }
-
-    .friends-list {
-      flex: 1;
-      overflow-y: auto;
+    .row {
       display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .friend-item {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      cursor: pointer;
-    }
-
-    .friend-item.active {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-
-    .status-text {
-      font-size: 12px;
-      color: var(--muted);
-      min-height: 16px;
-    }
-
-    .main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .topbar {
-      padding: 12px 16px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
+      align-items: center;
+    }
+    .row input {
+      flex: 1;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 14px;
+      outline: none;
+    }
+    .request-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #eef0f2;
+    }
+    .request-row:last-child { border-bottom: none; }
+    .friends-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .friend-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .friend-card:hover {
+      background: var(--hover);
+      border-color: #c7d6eb;
+    }
+    .status-text {
+      color: var(--muted);
+      font-size: 13px;
     }
 
-    .mobile-menu-btn { display: none; }
-
+    /* Chat DM View */
     .messages {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
-
-    .bubble {
-      max-width: min(78%, 540px);
+    .msg {
+      max-width: 70%;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: 16px;
+      font-size: 14px;
       line-height: 1.4;
       word-wrap: break-word;
     }
-
-    .bubble.sent {
+    .msg.sent {
       align-self: flex-end;
-      background: var(--sent);
-      color: #fff;
+      background: var(--sent-bg);
+      border-bottom-right-radius: 4px;
     }
-
-    .bubble.received {
+    .msg.received {
       align-self: flex-start;
-      background: var(--recv);
-      color: var(--text);
+      background: var(--recv-bg);
+      border-bottom-left-radius: 4px;
     }
-
-    .bubble.system {
-      align-self: center;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      padding: 4px 8px;
-    }
-
-    .meta {
+    .msg-meta {
       font-size: 11px;
-      opacity: 0.75;
-      margin-bottom: 3px;
+      color: var(--muted);
+      margin-bottom: 2px;
     }
-
     .composer {
       padding: 12px 16px;
-      background: var(--panel);
       border-top: 1px solid var(--border);
       display: flex;
-      gap: 8px;
-    }
-
-    /* Modals & Separate Stranger Window */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.58);
-      display: none;
+      gap: 10px;
       align-items: center;
-      justify-content: center;
-      padding: 14px;
-      z-index: 60;
     }
-
-    .modal-backdrop.open { display: flex; }
-
-    .modal {
-      width: 100%;
-      max-width: 380px;
-      background: var(--panel);
+    .composer input {
+      flex: 1;
+      padding: 12px 18px;
+      border-radius: 24px;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      background: var(--bg);
+      font-size: 14px;
+      outline: none;
     }
-
-    .stranger-window {
-      width: 100%;
-      max-width: 640px;
-      height: min(82dvh, 640px);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
+    .composer input:focus {
+      background: var(--surface);
+      border-color: var(--primary);
     }
-
-    .stranger-header, .stranger-controls {
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+    .send-btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 24px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
     }
+    .send-btn:hover { background: var(--primary-hover); }
 
-    .stranger-controls {
-      border-bottom: 1px solid var(--border);
-      background: var(--panel-2);
-    }
-
-    @media (max-width: 768px) {
-      .mobile-menu-btn { display: inline-flex; }
-
-      .sidebar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        bottom: 0;
-        transform: translateX(-100%);
-        transition: transform 0.2s ease;
-      }
-
-      .sidebar.open { transform: translateX(0); }
-      .sidebar-backdrop.open { display: block; }
-
-      .stranger-window {
-        height: 92dvh;
-        border-radius: 12px;
-      }
+    @media (max-width: 720px) {
+      #appShell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .main-area { padding: 0; }
+      .panel { border-radius: 0; border: none; }
     }
   </style>
 </head>
 <body>
-  <!-- Entry Gate: Username-only + Guest or Saved Email Profile -->
-  <section id="authGate" class="auth-gate">
-    <form class="auth-card" onsubmit="handleEnter(event)">
-      <div>
-        <h2 style="margin:0 0 4px;">Welcome to Chat</h2>
-        <div class="status-text">Choose how you want to join</div>
-      </div>
 
-      <div class="tabs">
-        <button type="button" id="guestTabBtn" class="secondary tab-btn active" onclick="setAuthMode('guest')">
-          Continue as Guest
-        </button>
-        <button type="button" id="emailTabBtn" class="secondary tab-btn" onclick="setAuthMode('email')">
-          Email Login (Save)
-        </button>
-      </div>
-
-      <div class="col">
-        <label class="section-title" for="authUsername">Username</label>
-        <input id="authUsername" placeholder="e.g. alex" required autocomplete="username" />
-      </div>
-
-      <div id="emailFields" class="col hidden">
-        <label class="section-title" for="authEmail">Email (to save &amp; restore profile)</label>
-        <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" />
-      </div>
-
-      <button type="submit" id="authSubmitBtn">Continue as Guest</button>
-      <div id="authHint" class="status-text">Guest mode uses your username for this session.</div>
-    </form>
-  </section>
-
-  <!-- Main Dashboard -->
-  <div id="appShell" class="app-shell hidden">
-    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
-
-    <aside id="sidebar" class="sidebar">
-      <div class="col">
-        <div class="section-title">Signed In</div>
-        <strong id="meLabel">-</strong>
-        <div id="connStatus" class="status-text">Connecting...</div>
-      </div>
-
-      <div class="col" style="flex:1; min-height:0;">
-        <div class="section-title">Friends</div>
-        <div class="row">
-          <input id="friendInput" placeholder="Add friend username" />
-          <button class="secondary" onclick="addFriend()">Add</button>
+  <!-- LOGIN -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <h1>Chat</h1>
+      <p>Sign in with your username and email to message friends.</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" type="text" placeholder="e.g. alice" required />
         </div>
-        <div id="friendsList" class="friends-list"></div>
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" placeholder="alice@example.com" required />
+        </div>
+        <button class="btn-primary" type="submit">Continue</button>
+        <div id="loginError" class="error-text"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <span>Chat</span>
+        <span id="meBadge" class="user-pill"></span>
       </div>
 
-      <div class="row">
-        <button id="muteBtn" class="secondary" style="flex:1;" onclick="toggleMute()">🔔 Sound On</button>
-        <button class="secondary" onclick="openSettings()">⚙️ Settings</button>
-      </div>
+      <button type="button" id="navHomeBtn" class="nav-item active" onclick="showHomeView()">
+        <span>Home</span>
+        <span id="reqBadge" class="badge hidden">0</span>
+      </button>
+
+      <div class="section-label">Direct messages</div>
+      <div id="sidebarFriendsList"></div>
     </aside>
 
-    <main class="main">
-      <!-- HOME VIEW (default after login) -->
-      <section id="homeView" class="col" style="flex:1; padding:16px; gap:16px; overflow-y:auto;">
-        <header class="topbar" style="border-radius:12px;">
-          <div class="row" style="align-items:center;">
-            <button class="secondary mobile-menu-btn" onclick="toggleSidebar()">☰</button>
-            <div>
-              <strong>Home</strong>
-              <div class="status-text">Friends &amp; Requests</div>
-            </div>
+    <main class="main-area">
+      <!-- HOME VIEW -->
+      <section id="homeView" class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Home</h2>
+            <div class="sub-hint">Manage friend requests and start a direct message</div>
           </div>
-          <div class="row">
-            <button class="secondary" onclick="openStrangerWindow()">🎭 Stranger Window</button>
-            <button class="secondary" onclick="toggleTheme()">🌓 Theme</button>
-          </div>
-        </header>
-
-        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
-          <div class="section-title">Add Friend (Request Required)</div>
-          <div class="row">
-            <input id="homeFriendInput" placeholder="Enter exact username" />
-            <button onclick="sendFriendRequest()">Send Request</button>
-          </div>
-          <div id="homeFriendStatus" class="status-text"></div>
+          <button type="button" class="btn-secondary" onclick="loadFriendsAndRequests()">Refresh</button>
         </div>
 
-        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
-          <div class="section-title">Incoming Friend Requests</div>
-          <div id="incomingRequestsList" class="col"></div>
-        </div>
+        <div class="home-body">
+          <div class="card-box">
+            <h3>Add a friend</h3>
+            <form id="addFriendForm" class="row" onsubmit="sendFriendRequest(event)">
+              <input id="addFriendInput" type="text" placeholder="Enter exact username..." required />
+              <button type="submit" class="btn-sm">Send request</button>
+            </form>
+            <div id="friendReqStatus" class="status-text" style="margin-top:8px;"></div>
+          </div>
 
-        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
-          <div class="section-title">Your Friends (Tap to Chat)</div>
-          <div id="homeFriendsList" class="col"></div>
-        </div>
+          <div class="card-box">
+            <h3>Incoming friend requests</h3>
+            <div id="incomingRequestsList" class="status-text">No pending requests</div>
+          </div>
 
-        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
-          <div class="section-title">Sent Requests (Pending)</div>
-          <div id="outgoingRequestsList" class="col"></div>
+          <div class="card-box">
+            <h3>Friends</h3>
+            <div id="homeFriendsList" class="friends-grid"></div>
+          </div>
+
+          <div class="card-box">
+            <h3>Sent requests</h3>
+            <div id="outgoingRequestsList" class="status-text">No sent requests</div>
+          </div>
         </div>
       </section>
 
-      <!-- DM VIEW (opens when tapping a friend) -->
-      <section id="chatView" class="col hidden" style="flex:1; min-height:0;">
-        <header class="topbar">
-          <div class="row" style="align-items:center;">
-            <button class="secondary" onclick="showHomeView()">← Back</button>
+      <!-- DM CHAT VIEW -->
+      <section id="chatView" class="panel hidden">
+        <div class="panel-header">
+          <div class="row">
+            <button type="button" class="btn-secondary" onclick="showHomeView()">← Back</button>
             <div>
-              <strong id="activeChatTitle">Friend</strong>
-              <div id="activeModeHint" class="status-text">Direct friend DM</div>
+              <h2 id="activeChatTitle">Friend</h2>
+              <div id="activeModeHint" class="sub-hint">Direct message</div>
             </div>
           </div>
-          <div class="row">
-            <button class="secondary" onclick="openStrangerWindow()">🎭 Stranger Window</button>
-          </div>
-        </header>
+        </div>
 
-        <section id="messageArea" class="messages"></section>
+        <div id="messagesList" class="messages"></div>
 
         <form class="composer" onsubmit="sendFriendMessage(event)">
-          <input id="messageInput" placeholder="Type a message..." autocomplete="off" />
-          <button type="submit">Send</button>
+          <input id="messageInput" type="text" placeholder="History is on" autocomplete="off" />
+          <button type="submit" class="send-btn">Send</button>
         </form>
       </section>
     </main>
   </div>
 
-  <!-- Separate Stranger Chat Window -->
-  <div id="strangerModal" class="modal-backdrop" onclick="backdropClose(event, 'strangerModal')">
-    <div class="stranger-window">
-      <div class="stranger-header">
-        <div>
-          <strong>Stranger Chat</strong>
-          <div id="strangerStatus" class="status-text">Idle</div>
-        </div>
-        <button class="secondary" onclick="closeStrangerWindow()">Close</button>
-      </div>
-
-      <div class="stranger-controls">
-        <button onclick="findStranger()">Find Stranger</button>
-        <button class="secondary" onclick="skipStranger()">Next / Skip</button>
-        <button class="danger" onclick="leaveStranger()">Leave Queue</button>
-      </div>
-
-      <section id="strangerMessages" class="messages"></section>
-
-      <form class="composer" onsubmit="sendStrangerMessage(event)">
-        <input id="strangerInput" placeholder="Say hi to the stranger..." autocomplete="off" />
-        <button type="submit">Send</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Settings Modal -->
-  <div id="settingsModal" class="modal-backdrop" onclick="backdropClose(event, 'settingsModal')">
-    <div class="modal">
-      <div class="row" style="justify-content:space-between; align-items:center;">
-        <strong>Settings</strong>
-        <button class="secondary" onclick="closeSettings()">✕</button>
-      </div>
-
-      <label class="row" style="justify-content:space-between; align-items:center;">
-        <span>Dark / Light Mode</span>
-        <button class="secondary" onclick="toggleTheme()">Toggle</button>
-      </label>
-
-      <label class="row" style="justify-content:space-between; align-items:center;">
-        <span>Mute Notifications</span>
-        <input id="muteCheckbox" type="checkbox" style="flex:0;" onchange="setMuted(this.checked)" />
-      </label>
-
-      <div id="editUsernameSection" class="col hidden">
-        <label class="section-title" for="editUsernameInput">Edit Username</label>
-        <div class="row">
-          <input id="editUsernameInput" placeholder="New username" />
-          <button onclick="updateUsername()">Save</button>
-        </div>
-        <div id="editUsernameStatus" class="status-text"></div>
-      </div>
-
-      <button class="secondary" onclick="playNotificationSound(true)">🔊 Test Notification Sound</button>
-      <button class="danger" onclick="logoutToGate()">Switch Account / Logout</button>
-    </div>
-  </div>
-
   <script>
-    const PROFILES_KEY = 'chat_saved_profiles'; // { [email]: username }
-    let authMode = 'guest';
-    let stompClient = null;
     let myUsername = '';
-    let myEmail = '';
     let activeFriend = '';
-    let strangerPartner = '';
-    let audioCtx = null;
-
-    let isMuted = localStorage.getItem('chat_muted') === 'true';
     let friends = [];
+    let friendConversations = {};
+    let stompClient = null;
 
-    function friendsStorageKey(username) {
-      return `chat_friends_${(username || '').trim().toLowerCase()}`;
-    }
-
-    function loadFriendsForUser(username) {
-      if (!username) {
-        friends = [];
-      } else {
-        friends = JSON.parse(localStorage.getItem(friendsStorageKey(username)) || '[]');
-      }
-      renderFriends();
-    }
-
-    function saveFriendsForUser() {
-      if (!myUsername) return;
-      localStorage.setItem(friendsStorageKey(myUsername), JSON.stringify(friends));
-    }
-    const friendConversations = {};
-    const strangerConversations = [];
-
-    // Restore theme & mute UI
-    document.documentElement.setAttribute('data-theme', localStorage.getItem('chat_theme') || 'dark');
-    syncMuteUi();
-    renderFriends();
-
-    // Prefill saved email profile if present
-    const savedProfiles = JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}');
-    const lastEmail = localStorage.getItem('chat_last_email');
-    if (lastEmail && savedProfiles[lastEmail]) {
-      document.getElementById('authEmail').value = lastEmail;
-      document.getElementById('authUsername').value = savedProfiles[lastEmail];
-    }
-
-    function setAuthMode(mode) {
-      authMode = mode;
-      document.getElementById('guestTabBtn').classList.toggle('active', mode === 'guest');
-      document.getElementById('emailTabBtn').classList.toggle('active', mode === 'email');
-      document.getElementById('emailFields').classList.toggle('hidden', mode !== 'email');
-      document.getElementById('authSubmitBtn').textContent =
-        mode === 'email' ? 'Save & Continue' : 'Continue as Guest';
-      document.getElementById('authHint').textContent =
-        mode === 'email'
-          ? 'Links your username to your email on this browser so you can restore it later.'
-          : 'Guest mode uses your username without saving an email profile.';
-    }
-
-    const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
-
-    async function handleEnter(e) {
+    // Login
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const username = document.getElementById('authUsername').value.trim();
-      const hintEl = document.getElementById('authHint');
-      if (!username) return;
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = '';
 
-      let email = '';
-      if (authMode === 'email') {
-        email = document.getElementById('authEmail').value.trim().toLowerCase();
-        if (!EMAIL_REGEX.test(email)) {
-          hintEl.textContent = 'Please enter a valid email address (e.g. name@domain.com).';
+      const username = document.getElementById('loginUsername').value.trim();
+      const email = document.getElementById('loginEmail').value.trim();
+
+      try {
+        const res = await fetch('/api/users/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, email })
+        });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) {
+          errEl.textContent = data.error || 'Login failed.';
           return;
         }
+
+        myUsername = (data.username || username).trim();
+        document.getElementById('meBadge').textContent = myUsername;
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.remove('hidden');
+
+        connectSocket();
+        showHomeView();
+      } catch (err) {
+        errEl.textContent = 'Could not reach server.';
       }
+    });
 
-      const res = await fetch('/api/users/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, guest: authMode !== 'email' })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        hintEl.textContent = data.error || 'Could not sign in.';
-        return;
-      }
-
-      myUsername = data.username;
-      myEmail = data.email || '';
-      document.getElementById('meLabel').textContent = myEmail
-        ? `${myUsername} (${myEmail})`
-        : `${myUsername} (Guest)`;
-
-      unlockAudio();
-      document.getElementById('authGate').classList.add('hidden');
-      document.getElementById('appShell').classList.remove('hidden');
-      showHomeView();
-      await loadFriendsAndRequests();
-      connectWs();
-    }
-
-    function logoutToGate() {
-      leaveStranger();
-      myEmail = '';
-      activeFriend = '';
-      friends = [];
-      renderFriends();
-      if (stompClient && stompClient.connected) {
-        stompClient.disconnect(() => {});
-      }
-      closeSettings();
-      closeStrangerWindow();
-      document.getElementById('appShell').classList.add('hidden');
-      document.getElementById('authGate').classList.remove('hidden');
-    }
-
-    function toggleSidebar(force) {
-      const sb = document.getElementById('sidebar');
-      const bd = document.getElementById('sidebarBackdrop');
-      const next = typeof force === 'boolean' ? force : !sb.classList.contains('open');
-      sb.classList.toggle('open', next);
-      bd.classList.toggle('open', next);
-    }
-
-    function syncMuteUi() {
-      document.getElementById('muteBtn').textContent = isMuted ? '🔇 Muted' : '🔔 Sound On';
-      const cb = document.getElementById('muteCheckbox');
-      if (cb) cb.checked = isMuted;
-    }
-
-    function setMuted(muted) {
-      isMuted = muted;
-      localStorage.setItem('chat_muted', String(isMuted));
-      syncMuteUi();
-    }
-
-    function toggleMute() {
-      unlockAudio();
-      setMuted(!isMuted);
-    }
-
-    function toggleTheme() {
-      const current = document.documentElement.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('chat_theme', next);
-    }
-
-    function unlockAudio() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!audioCtx) return;
-        if (!audioCtx) audioCtx = new AudioCtx();
-        if (!window._chatAudioCtx) window._chatAudioCtx = new AudioCtx();
-        if (window._chatAudioCtx.state === 'suspended') {
-          window._chatAudioCtx.resume();
-        }
-      } catch (_) {}
-    }
-
-    function playNotificationSound(forceTest = false) {
-      if (isMuted && !forceTest) return;
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!window._chatAudioCtx) window._chatAudioCtx = new AudioCtx();
-        const ctx = window._chatAudioCtx;
-        if (ctx.state === 'suspended') ctx.resume();
-
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(740, now);
-        osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.3);
-      } catch (_) {}
-    }
-
-    function connectWs() {
-      if (!myUsername) return;
-      if (stompClient && stompClient.connected) {
-        stompClient.disconnect(() => {});
-      }
-
+    function connectSocket() {
       const socket = new SockJS('/ws');
       stompClient = Stomp.over(socket);
       stompClient.debug = null;
-
       stompClient.connect({}, () => {
-        document.getElementById('connStatus').textContent = 'Connected';
-        const myKey = myUsername.trim().toLowerCase();
-        stompClient.subscribe('/queue/' + myKey, (frame) => {
-          const data = JSON.parse(frame.body);
-
-          if (data.type === 'STRANGER_EVENT') {
-            handleStrangerEvent(data);
-            return;
-          }
-
-          if (data.type === 'FRIEND_EVENT') {
-            loadFriendsAndRequests();
-            playNotificationSound();
-            return;
-          }
-          if (data.type === 'ERROR_EVENT') {
-            alert(data.error);
-            return;
-          }
-
-          const sender = (data.sender || '').trim();
-          const content = data.content;
-          if (!sender || !content) return;
-
-          const senderKey = sender.toLowerCase();
-          if (senderKey === myKey) return;
-
-          if (strangerPartner && senderKey === strangerPartner.trim().toLowerCase()) {
-            strangerConversations.push({ sender, content, kind: 'received' });
-            renderStrangerConversation();
-          } else {
-            if (!friendConversations[senderKey]) friendConversations[senderKey] = [];
-            friendConversations[senderKey].push({ sender, content, kind: 'received' });
-            if (activeFriend && activeFriend.trim().toLowerCase() === senderKey) {
-              renderFriendConversation(activeFriend);
-            }
-          }
-          playNotificationSound();
+        stompClient.subscribe(`/user/${myUsername.toLowerCase()}/queue/messages`, (frame) => {
+          const msg = JSON.parse(frame.body);
+          handleIncomingMessage(msg);
         });
-      }, () => {
-        document.getElementById('connStatus').textContent = 'Disconnected';
+        stompClient.subscribe(`/topic/messages/${myUsername.toLowerCase()}`, (frame) => {
+          const msg = JSON.parse(frame.body);
+          handleIncomingMessage(msg);
+        });
       });
     }
 
-    function openStrangerWindow() {
-      unlockAudio();
-      document.getElementById('strangerModal').classList.add('open');
-      renderStrangerConversation();
+    function handleIncomingMessage(msg) {
+      if (msg.type === 'FRIEND_EVENT') {
+        loadFriendsAndRequests();
+        return;
+      }
+      if (msg.type === 'ERROR_EVENT') {
+        alert(msg.content || msg.error || 'Action blocked.');
+        return;
+      }
+      const sender = (msg.sender || '').trim();
+      const senderKey = sender.toLowerCase();
+      if (!senderKey || senderKey === myUsername.toLowerCase()) return;
+
+      if (!friendConversations[senderKey]) friendConversations[senderKey] = [];
+      friendConversations[senderKey].push({
+        sender,
+        content: msg.content,
+        kind: 'received'
+      });
+
+      if (activeFriend && activeFriend.toLowerCase() === senderKey) {
+        renderFriendConversation(activeFriend);
+      }
     }
 
-    function closeStrangerWindow() {
-      document.getElementById('strangerModal').classList.remove('open');
+    function showHomeView() {
+      activeFriend = '';
+      document.getElementById('chatView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      document.getElementById('navHomeBtn').classList.add('active');
+      renderSidebarFriends();
+      loadFriendsAndRequests();
     }
 
-    function openSettings() {
-      unlockAudio();
-      syncMuteUi();
+    async function loadFriendsAndRequests() {
+      if (!myUsername) return;
+      const res = await fetch(`/api/friends?username=${encodeURIComponent(myUsername)}`);
+      if (!res.ok) return;
+      const data = await res.json();
 
-      const editSection = document.getElementById('editUsernameSection');
-      const editInput = document.getElementById('editUsernameInput');
-      const editStatus = document.getElementById('editUsernameStatus');
+      friends = data.friends || [];
+      const incoming = data.incoming || [];
+      const outgoing = data.outgoing || [];
 
-      if (authMode === 'email' && myEmail) {
-        editSection.classList.remove('hidden');
-        editInput.value = myUsername;
-        editStatus.textContent = '';
+      const badge = document.getElementById('reqBadge');
+      if (incoming.length > 0) {
+        badge.textContent = incoming.length;
+        badge.classList.remove('hidden');
       } else {
-        editSection.classList.add('hidden');
+        badge.classList.add('hidden');
       }
 
-      document.getElementById('settingsModal').classList.add('open');
+      renderSidebarFriends();
+      renderHomeLists(friends, incoming, outgoing);
     }
 
-    function updateUsername() {
-      if (authMode !== 'email' || !myEmail) return;
-
-      const newUsername = document.getElementById('editUsernameInput').value.trim();
-      const statusEl = document.getElementById('editUsernameStatus');
-      if (!newUsername) {
-        statusEl.textContent = 'Username cannot be empty.';
+    function renderSidebarFriends() {
+      const el = document.getElementById('sidebarFriendsList');
+      el.innerHTML = '';
+      if (!friends.length) {
+        el.innerHTML = '<div class="status-text" style="padding:4px 14px;">No friends yet</div>';
         return;
       }
-
-      if (newUsername === myUsername) {
-        statusEl.textContent = 'Already using this username.';
-        return;
-      }
-
-      leaveStranger();
-
-      const profiles = JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}');
-      profiles[myEmail] = newUsername;
-      localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
-
-      const oldKey = friendsStorageKey(myUsername);
-      myUsername = newUsername;
-      localStorage.setItem(friendsStorageKey(myUsername), JSON.stringify(friends));
-      localStorage.removeItem(oldKey);
-      document.getElementById('meLabel').textContent = `${myUsername} (${myEmail})`;
-      document.getElementById('authUsername').value = myUsername;
-
-      connectWs();
-      statusEl.textContent = 'Username updated.';
-    }
-
-    function closeSettings() {
-      document.getElementById('settingsModal').classList.remove('open');
-    }
-
-    function backdropClose(e, id) {
-      if (e.target.id === id) {
-        document.getElementById(id).classList.remove('open');
-      }
-    }
-
-    function findStranger() {
-      unlockAudio();
-      if (!stompClient || !stompClient.connected) return;
-      document.getElementById('strangerStatus').textContent = 'Searching queue...';
-      strangerConversations.push({ kind: 'system', text: 'Joined stranger queue...' });
-      renderStrangerConversation();
-      stompClient.send('/app/stranger.join', {}, JSON.stringify({ username: myUsername }));
-    }
-
-    function skipStranger() {
-      leaveStranger();
-      setTimeout(() => findStranger(), 150);
-    }
-
-    function leaveStranger() {
-      if (!stompClient || !stompClient.connected || !myUsername) return;
-      stompClient.send('/app/stranger.leave', {}, JSON.stringify({ username: myUsername }));
-      strangerPartner = '';
-      document.getElementById('strangerStatus').textContent = 'Left queue';
-      strangerConversations.push({ kind: 'system', text: 'You left the stranger chat.' });
-      renderStrangerConversation();
-    }
-
-    function handleStrangerEvent(data) {
-      const statusEl = document.getElementById('strangerStatus');
-      if (data.status === 'WAITING') {
-        statusEl.textContent = 'Waiting for a match...';
-      } else if (data.status === 'MATCHED') {
-        strangerPartner = data.partner;
-        statusEl.textContent = `Connected with ${strangerPartner}`;
-        strangerConversations.push({ kind: 'system', text: `Matched with ${strangerPartner}` });
-        renderStrangerConversation();
-        playNotificationSound();
-      } else if (data.status === 'PARTNER_LEFT') {
-        strangerPartner = '';
-        statusEl.textContent = 'Stranger disconnected';
-        strangerConversations.push({ kind: 'system', text: 'Stranger disconnected.' });
-        renderStrangerConversation();
-      }
-    }
-
-    function addFriend() {
-      const input = document.getElementById('friendInput');
-      const name = input.value.trim();
-      if (!name || name === myUsername) return;
-      if (!friends.includes(name)) {
-        friends.push(name);
-        saveFriendsForUser();
-      }
-      input.value = '';
-      selectFriend(name);
-    }
-
-
-    function renderFriends() {
-      const list = document.getElementById('friendsList');
-      list.innerHTML = '';
-      friends.forEach((friend) => {
-        const el = document.createElement('div');
-        el.className = 'friend-item' + (activeFriend === friend ? ' active' : '');
-        el.textContent = friend;
-        el.onclick = () => {
-          selectFriend(friend);
-          toggleSidebar(false);
-        };
-        list.appendChild(el);
+      friends.forEach((f) => {
+        const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
+        if (!name) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nav-item' + (activeFriend.toLowerCase() === name.toLowerCase() ? ' active' : '');
+        btn.innerHTML = `<span class="avatar">${name.charAt(0)}</span><span>${name}</span>`;
+        btn.addEventListener('click', () => selectFriend(name));
+        el.appendChild(btn);
       });
+    }
+
+    function renderHomeLists(accepted, incoming, outgoing) {
+      const inEl = document.getElementById('incomingRequestsList');
+      inEl.innerHTML = incoming.length ? '' : '<div class="status-text">No pending requests</div>';
+      incoming.forEach((req) => {
+        const row = document.createElement('div');
+        row.className = 'request-row';
+        row.innerHTML = `<span>${req.username}</span>`;
+        const btns = document.createElement('div');
+        btns.className = 'row';
+        const acc = document.createElement('button');
+        acc.type = 'button';
+        acc.className = 'btn-sm';
+        acc.textContent = 'Accept';
+        acc.addEventListener('click', () => respondRequest(req.id, true));
+        const dec = document.createElement('button');
+        dec.type = 'button';
+        dec.className = 'btn-secondary';
+        dec.textContent = 'Decline';
+        dec.addEventListener('click', () => respondRequest(req.id, false));
+        btns.append(acc, dec);
+        row.append(btns);
+        inEl.append(row);
+      });
+
+      const fEl = document.getElementById('homeFriendsList');
+      fEl.innerHTML = accepted.length ? '' : '<div class="status-text">No friends yet. Send a request above.</div>';
+      accepted.forEach((f) => {
+        const name = (typeof f === 'string' ? f : (f?.username || '')).trim();
+        if (!name) return;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'friend-card';
+        card.innerHTML = `<span class="avatar">${name.charAt(0)}</span><span>${name}</span>`;
+        card.addEventListener('click', () => selectFriend(name));
+        fEl.append(card);
+      });
+
+      const outEl = document.getElementById('outgoingRequestsList');
+      outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
+      outgoing.forEach((req) => {
+        const item = document.createElement('div');
+        item.className = 'status-text';
+        item.textContent = `Waiting for ${req.username} to accept...`;
+        outEl.append(item);
+      });
+    }
+
+    async function sendFriendRequest(e) {
+      e.preventDefault();
+      const input = document.getElementById('addFriendInput');
+      const status = document.getElementById('friendReqStatus');
+      const to = input.value.trim();
+      if (!to) return;
+
+      const res = await fetch('/api/friends/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: myUsername, to })
+      });
+      const data = await res.json();
+      status.textContent = data.message || data.error || '';
+      if (res.ok && data.ok) {
+        input.value = '';
+        loadFriendsAndRequests();
+      }
+    }
+
+    async function respondRequest(requestId, accept) {
+      await fetch('/api/friends/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, accept })
+      });
+      loadFriendsAndRequests();
     }
 
     async function selectFriend(friend) {
@@ -899,14 +697,14 @@
       activeFriend = cleanFriend;
       const friendKey = cleanFriend.toLowerCase();
 
-      document.getElementById('homeView')?.classList.add('hidden');
-      document.getElementById('chatView')?.classList.remove('hidden');
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('chatView').classList.remove('hidden');
+      document.getElementById('navHomeBtn').classList.remove('active');
+      document.getElementById('activeChatTitle').textContent = cleanFriend;
+      document.getElementById('activeModeHint').textContent = 'Direct message';
 
-      const titleEl = document.getElementById('activeChatTitle');
-      if (titleEl) titleEl.textContent = cleanFriend;
-
-      if (typeof renderFriends === 'function') renderFriends();
-      if (typeof renderFriendConversation === 'function') renderFriendConversation(cleanFriend);
+      renderSidebarFriends();
+      renderFriendConversation(cleanFriend);
 
       try {
         const res = await fetch(
@@ -917,52 +715,44 @@
         friendConversations[friendKey] = (rows || []).map((m) => ({
           sender: m.sender,
           content: m.content,
-          kind: (m.sender || '').toLowerCase() === myUsername.trim().toLowerCase() ? 'sent' : 'received'
+          kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
         }));
-        if (typeof renderFriendConversation === 'function') renderFriendConversation(cleanFriend);
+        renderFriendConversation(cleanFriend);
       } catch (err) {
         console.error('Failed to load DM history:', err);
       }
     }
 
     function renderFriendConversation(friend) {
-      const area = document.getElementById('messageArea');
-      area.innerHTML = '';
-      const friendKey = (friend || '').trim().toLowerCase();
-      (friendConversations[friendKey] || []).forEach((m) => appendBubble(area, m));
-    }
+      const el = document.getElementById('messagesList');
+      const key = (friend || '').trim().toLowerCase();
+      const rows = friendConversations[key] || [];
+      el.innerHTML = '';
 
-    function renderStrangerConversation() {
-      const area = document.getElementById('strangerMessages');
-      area.innerHTML = '';
-      strangerConversations.forEach((m) => appendBubble(area, m));
-    }
-
-    function appendBubble(area, m) {
-      const el = document.createElement('div');
-      if (m.kind === 'system') {
-        el.className = 'bubble system';
-        el.textContent = m.text;
-      } else {
-        el.className = `bubble ${m.kind}`;
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = m.sender;
-        const body = document.createElement('div');
-        body.textContent = m.content;
-        el.appendChild(meta);
-        el.appendChild(body);
+      if (!rows.length) {
+        el.innerHTML = `<div class="status-text">Start a conversation with ${friend}.</div>`;
+        return;
       }
-      area.appendChild(el);
-      area.scrollTop = area.scrollHeight;
+
+      rows.forEach((m) => {
+        const div = document.createElement('div');
+        div.className = `msg ${m.kind}`;
+        div.innerHTML = `<div class="msg-meta">${m.kind === 'sent' ? 'You' : m.sender}</div><div></div>`;
+        div.lastChild.textContent = m.content;
+        el.appendChild(div);
+      });
+      el.scrollTop = el.scrollHeight;
     }
 
     function sendFriendMessage(e) {
       e.preventDefault();
-      unlockAudio();
       const input = document.getElementById('messageInput');
       const content = input.value.trim();
-      if (!content || !activeFriend || !stompClient || !stompClient.connected) return;
+      if (!content || !activeFriend) return;
+      if (!stompClient || !stompClient.connected) {
+        alert('Not connected yet. Wait a second and try again.');
+        return;
+      }
 
       stompClient.send('/app/chat.send', {}, JSON.stringify({
         sender: myUsername,
@@ -976,118 +766,6 @@
       friendConversations[friendKey].push({ sender: 'You', content, kind: 'sent' });
       renderFriendConversation(activeFriend);
       input.value = '';
-    }
-
-    function sendStrangerMessage(e) {
-      e.preventDefault();
-      unlockAudio();
-      const input = document.getElementById('strangerInput');
-      const content = input.value.trim();
-      if (!content || !strangerPartner || !stompClient || !stompClient.connected) return;
-
-      stompClient.send('/app/chat.send', {}, JSON.stringify({
-        sender: myUsername,
-        recipient: strangerPartner,
-        content,
-        isStranger: true
-      }));
-
-      strangerConversations.push({ sender: 'You', content, kind: 'sent' });
-      renderStrangerConversation();
-      input.value = '';
-    }
-
-    function showHomeView() {
-      activeFriend = '';
-      document.getElementById('chatView').classList.add('hidden');
-      document.getElementById('homeView').classList.remove('hidden');
-      loadFriendsAndRequests();
-    }
-
-    async function loadFriendsAndRequests() {
-      if (!myUsername) return;
-      const res = await fetch(`/api/friends?username=${encodeURIComponent(myUsername)}`);
-      if (!res.ok) return;
-      const data = await res.json();
-
-      friends = data.friends || [];
-      renderFriends(); // sidebar
-      renderHomeLists(friends, data.incoming || [], data.outgoing || []);
-    }
-
-    function renderHomeLists(accepted, incoming, outgoing) {
-      const inEl = document.getElementById('incomingRequestsList');
-      inEl.innerHTML = incoming.length ? '' : '<div class="status-text">No pending requests</div>';
-      incoming.forEach((req) => {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.style.alignItems = 'center';
-        row.style.justifyContent = 'space-between';
-        row.innerHTML = `<span>${req.username}</span>`;
-        const btns = document.createElement('div');
-        btns.className = 'row';
-        const acc = document.createElement('button');
-        acc.textContent = 'Accept';
-        acc.onclick = () => respondRequest(req.id, true);
-        const dec = document.createElement('button');
-        dec.className = 'secondary';
-        dec.textContent = 'Decline';
-        dec.onclick = () => respondRequest(req.id, false);
-        btns.append(acc, dec);
-        row.append(btns);
-        inEl.append(row);
-      });
-
-      const fEl = document.getElementById('homeFriendsList');
-      fEl.innerHTML = accepted.length ? '' : '<div class="status-text">No friends yet. Send a request above.</div>';
-      accepted.forEach((f) => {
-        const friendName = (typeof f === 'string' ? f : (f?.username || '')).trim();
-        if (!friendName) return;
-
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'friend-item';
-        item.textContent = friendName;
-        item.addEventListener('click', () => selectFriend(friendName));
-        fEl.append(item);
-      });
-
-      const outEl = document.getElementById('outgoingRequestsList');
-      outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
-      outgoing.forEach((req) => {
-        const item = document.createElement('div');
-        item.className = 'status-text';
-        item.textContent = `Waiting for ${req.username} to accept...`;
-        outEl.append(item);
-      });
-    }
-
-    async function sendFriendRequest() {
-      const input = document.getElementById('homeFriendInput');
-      const statusEl = document.getElementById('homeFriendStatus');
-      const to = input.value.trim();
-      if (!to) return;
-
-      const res = await fetch('/api/friends/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: myUsername, to })
-      });
-      const data = await res.json();
-      statusEl.textContent = data.ok ? data.message : (data.error || 'Could not send request.');
-      if (data.ok) {
-        input.value = '';
-        loadFriendsAndRequests();
-      }
-    }
-
-    async function respondRequest(requestId, accept) {
-      await fetch('/api/friends/respond', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestId, accept })
-      });
-      loadFriendsAndRequests();
     }
   </script>
 </body>
