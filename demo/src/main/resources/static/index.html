@@ -387,27 +387,69 @@
     </aside>
 
     <main class="main">
-      <header class="topbar">
-        <div class="row" style="align-items:center;">
-          <button class="secondary mobile-menu-btn" onclick="toggleSidebar()">☰</button>
-          <div>
-            <strong id="activeChatTitle">Select a friend</strong>
-            <div id="activeModeHint" class="status-text">Direct STOMP chat</div>
+      <!-- HOME VIEW (default after login) -->
+      <section id="homeView" class="col" style="flex:1; padding:16px; gap:16px; overflow-y:auto;">
+        <header class="topbar" style="border-radius:12px;">
+          <div class="row" style="align-items:center;">
+            <button class="secondary mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+            <div>
+              <strong>Home</strong>
+              <div class="status-text">Friends &amp; Requests</div>
+            </div>
           </div>
+          <div class="row">
+            <button class="secondary" onclick="openStrangerWindow()">🎭 Stranger Window</button>
+            <button class="secondary" onclick="toggleTheme()">🌓 Theme</button>
+          </div>
+        </header>
+
+        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
+          <div class="section-title">Add Friend (Request Required)</div>
+          <div class="row">
+            <input id="homeFriendInput" placeholder="Enter exact username" />
+            <button onclick="sendFriendRequest()">Send Request</button>
+          </div>
+          <div id="homeFriendStatus" class="status-text"></div>
         </div>
 
-        <div class="row">
-          <button class="secondary" onclick="openStrangerWindow()">🎭 Stranger Window</button>
-          <button class="secondary" onclick="toggleTheme()">🌓 Theme</button>
+        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
+          <div class="section-title">Incoming Friend Requests</div>
+          <div id="incomingRequestsList" class="col"></div>
         </div>
-      </header>
 
-      <section id="messageArea" class="messages"></section>
+        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
+          <div class="section-title">Your Friends (Tap to Chat)</div>
+          <div id="homeFriendsList" class="col"></div>
+        </div>
 
-      <form class="composer" onsubmit="sendFriendMessage(event)">
-        <input id="messageInput" placeholder="Type a message..." autocomplete="off" />
-        <button type="submit">Send</button>
-      </form>
+        <div class="col" style="background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px;">
+          <div class="section-title">Sent Requests (Pending)</div>
+          <div id="outgoingRequestsList" class="col"></div>
+        </div>
+      </section>
+
+      <!-- DM VIEW (opens when tapping a friend) -->
+      <section id="chatView" class="col hidden" style="flex:1; min-height:0;">
+        <header class="topbar">
+          <div class="row" style="align-items:center;">
+            <button class="secondary" onclick="showHomeView()">← Back</button>
+            <div>
+              <strong id="activeChatTitle">Friend</strong>
+              <div id="activeModeHint" class="status-text">Direct friend DM</div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="secondary" onclick="openStrangerWindow()">🎭 Stranger Window</button>
+          </div>
+        </header>
+
+        <section id="messageArea" class="messages"></section>
+
+        <form class="composer" onsubmit="sendFriendMessage(event)">
+          <input id="messageInput" placeholder="Type a message..." autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
     </main>
   </div>
 
@@ -528,35 +570,45 @@
           : 'Guest mode uses your username without saving an email profile.';
     }
 
-    function handleEnter(e) {
+    const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
+    async function handleEnter(e) {
       e.preventDefault();
       const username = document.getElementById('authUsername').value.trim();
+      const hintEl = document.getElementById('authHint');
       if (!username) return;
 
+      let email = '';
       if (authMode === 'email') {
-        const email = document.getElementById('authEmail').value.trim().toLowerCase();
-        if (!email) return;
-        const profiles = JSON.parse(localStorage.getItem(PROFILES_KEY) || '{}');
-        profiles[email] = username;
-        localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
-        localStorage.setItem('chat_last_email', email);
-        myUsername = username;
-        myEmail = email;
-        document.getElementById('meLabel').textContent = `${username} (${email})`;
-      } else {
-        myUsername = username;
-        myEmail = '';
-        document.getElementById('meLabel').textContent = `${username} (Guest)`;
+        email = document.getElementById('authEmail').value.trim().toLowerCase();
+        if (!EMAIL_REGEX.test(email)) {
+          hintEl.textContent = 'Please enter a valid email address (e.g. name@domain.com).';
+          return;
+        }
       }
 
-      activeFriend = '';
-      document.getElementById('activeChatTitle').textContent = 'Select a friend';
-      document.getElementById('messageArea').innerHTML = '';
-      loadFriendsForUser(myUsername);
+      const res = await fetch('/api/users/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, email, guest: authMode !== 'email' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        hintEl.textContent = data.error || 'Could not sign in.';
+        return;
+      }
+
+      myUsername = data.username;
+      myEmail = data.email || '';
+      document.getElementById('meLabel').textContent = myEmail
+        ? `${myUsername} (${myEmail})`
+        : `${myUsername} (Guest)`;
 
       unlockAudio();
       document.getElementById('authGate').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
+      showHomeView();
+      await loadFriendsAndRequests();
       connectWs();
     }
 
@@ -663,6 +715,16 @@
 
           if (data.type === 'STRANGER_EVENT') {
             handleStrangerEvent(data);
+            return;
+          }
+
+          if (data.type === 'FRIEND_EVENT') {
+            loadFriendsAndRequests();
+            playNotificationSound();
+            return;
+          }
+          if (data.type === 'ERROR_EVENT') {
+            alert(data.error);
             return;
           }
 
@@ -830,6 +892,8 @@
       });
     }
 
+    document.getElementById('homeView').classList.add('hidden');
+    document.getElementById('chatView').classList.remove('hidden');
     async function selectFriend(friend) {
       activeFriend = friend;
       document.getElementById('activeChatTitle').textContent = friend;
@@ -916,12 +980,102 @@
       stompClient.send('/app/chat.send', {}, JSON.stringify({
         sender: myUsername,
         recipient: strangerPartner,
-        content
+        content,
+        isStranger: true
       }));
 
       strangerConversations.push({ sender: 'You', content, kind: 'sent' });
       renderStrangerConversation();
       input.value = '';
+    }
+
+    function showHomeView() {
+      activeFriend = '';
+      document.getElementById('chatView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      loadFriendsAndRequests();
+    }
+
+    async function loadFriendsAndRequests() {
+      if (!myUsername) return;
+      const res = await fetch(`/api/friends?username=${encodeURIComponent(myUsername)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+
+      friends = data.friends || [];
+      renderFriends(); // sidebar
+      renderHomeLists(friends, data.incoming || [], data.outgoing || []);
+    }
+
+    function renderHomeLists(accepted, incoming, outgoing) {
+      const inEl = document.getElementById('incomingRequestsList');
+      inEl.innerHTML = incoming.length ? '' : '<div class="status-text">No pending requests</div>';
+      incoming.forEach((req) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.alignItems = 'center';
+        row.style.justifyContent = 'space-between';
+        row.innerHTML = `<span>${req.username}</span>`;
+        const btns = document.createElement('div');
+        btns.className = 'row';
+        const acc = document.createElement('button');
+        acc.textContent = 'Accept';
+        acc.onclick = () => respondRequest(req.id, true);
+        const dec = document.createElement('button');
+        dec.className = 'secondary';
+        dec.textContent = 'Decline';
+        dec.onclick = () => respondRequest(req.id, false);
+        btns.append(acc, dec);
+        row.append(btns);
+        inEl.append(row);
+      });
+
+      const fEl = document.getElementById('homeFriendsList');
+      fEl.innerHTML = accepted.length ? '' : '<div class="status-text">No friends yet. Send a request above.</div>';
+      accepted.forEach((f) => {
+        const item = document.createElement('div');
+        item.className = 'friend-item';
+        item.textContent = f;
+        item.onclick = () => selectFriend(f);
+        fEl.append(item);
+      });
+
+      const outEl = document.getElementById('outgoingRequestsList');
+      outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
+      outgoing.forEach((req) => {
+        const item = document.createElement('div');
+        item.className = 'status-text';
+        item.textContent = `Waiting for ${req.username} to accept...`;
+        outEl.append(item);
+      });
+    }
+
+    async function sendFriendRequest() {
+      const input = document.getElementById('homeFriendInput');
+      const statusEl = document.getElementById('homeFriendStatus');
+      const to = input.value.trim();
+      if (!to) return;
+
+      const res = await fetch('/api/friends/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: myUsername, to })
+      });
+      const data = await res.json();
+      statusEl.textContent = data.ok ? data.message : (data.error || 'Could not send request.');
+      if (data.ok) {
+        input.value = '';
+        loadFriendsAndRequests();
+      }
+    }
+
+    async function respondRequest(requestId, accept) {
+      await fetch('/api/friends/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, accept })
+      });
+      loadFriendsAndRequests();
     }
   </script>
 </body>

@@ -1,67 +1,216 @@
 package com.example.demo;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.regex.Pattern;
 
 @RestController
 public class ChatController {
 
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+
     private final SimpMessagingTemplate messagingTemplate;
     private final StrangerMatchService strangerMatchService;
     private final ChatMessageRepository chatMessageRepository;
+    private final AppUserRepository appUserRepository;
+    private final FriendRequestRepository friendRequestRepository;
 
     public ChatController(
             SimpMessagingTemplate messagingTemplate,
             StrangerMatchService strangerMatchService,
-            ChatMessageRepository chatMessageRepository
+            ChatMessageRepository chatMessageRepository,
+            AppUserRepository appUserRepository,
+            FriendRequestRepository friendRequestRepository
     ) {
         this.messagingTemplate = messagingTemplate;
         this.strangerMatchService = strangerMatchService;
         this.chatMessageRepository = chatMessageRepository;
+        this.appUserRepository = appUserRepository;
+        this.friendRequestRepository = friendRequestRepository;
+    }
+
+    @PostMapping("/api/users/login")
+    public ResponseEntity> login(@RequestBody Map<String, Object> body) {
+        String rawUsername = str(body.get("username"));
+        String rawEmail = str(body.get("email"));
+        boolean guest = Boolean.TRUE.equals(body.get("guest"));
+
+        if (rawUsername.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is required."));
+        }
+        String key = rawUsername.toLowerCase();
+
+        if (!guest) {
+            String email = rawEmail.toLowerCase();
+            if (!EMAIL_PATTERN.matcher(email).matches()) {
+                return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Please enter a valid email address."));
+            }
+            AppUser user = appUserRepository.findByEmail(email).orElse(null);
+            if (user == null) {
+                if (appUserRepository.existsByUsername(key)) {
+                    return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is already taken."));
+                }
+                user = appUserRepository.save(new AppUser(key, rawUsername, email, false));
+            } else if (!user.getUsername().equals(key)) {
+                if (appUserRepository.existsByUsername(key)) {
+                    return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is already taken."));
+                }
+                user.setUsername(key);
+                user.setDisplayName(rawUsername);
+                user = appUserRepository.save(user);
+            }
+            return ResponseEntity.ok(Map.of(
+                    "ok", true,
+                    "username", user.getDisplayName(),
+                    "email", user.getEmail(),
+                    "guest", false
+            ));
+        }
+
+        // Guest login
+        AppUser guestUser = appUserRepository.findByUsername(key)
+                .orElseGet(() -> appUserRepository.save(new AppUser(key, rawUsername, null, true)));
+        return ResponseEntity.ok(Map.of(
+                "ok", true,
+                "username", guestUser.getDisplayName(),
+                "guest", true
+        ));
+    }
+
+    @GetMapping("/api/friends")
+    public Map<String, Object> getFriendsAndRequests(@RequestParam String username) {
+        String key = str(username).toLowerCase();
+
+        List<String> friends = friendRequestRepository.findAcceptedForUser(key).stream()
+                .map(f -> f.getSender().equals(key) ? f.getReceiver() : f.getSender())
+                .toList();
+
+        List> incoming = friendRequestRepository
+                .findByReceiverAndStatusOrderByUpdatedAtDesc(key, FriendRequest.Status.PENDING)
+                .stream()
+                .map(f -> Map.<String, Object>of("id", f.getId(), "username", f.getSender()))
+                .toList();
+
+        List> outgoing = friendRequestRepository
+                .findBySenderAndStatusOrderByUpdatedAtDesc(key, FriendRequest.Status.PENDING)
+                .stream()
+                .map(f -> Map.<String, Object>of("id", f.getId(), "username", f.getReceiver()))
+                .toList();
+
+        return Map.of("friends", friends, "incoming", incoming, "outgoing", outgoing);
+    }
+
+    @PostMapping("/api/friends/request")
+    public ResponseEntity> sendFriendRequest(@RequestBody Map<String, String> body) {
+        String from = str(body.get("from")).toLowerCase();
+        String to = str(body.get("to")).toLowerCase();
+
+        if (from.isEmpty() || to.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is required."));
+        }
+        if (from.equals(to)) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "You cannot add yourself."));
+        }
+        if (!appUserRepository.existsByUsername(to)) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "User \"" + to + "\" does not exist."));
+        }
+
+        Optional<FriendRequest> existing = friendRequestRepository.findBetween(from, to);
+        if (existing.isPresent()) {
+            FriendRequest fr = existing.get();
+            if (fr.getStatus() == FriendRequest.Status.ACCEPTED) {
+                return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "You are already friends."));
+            }
+            if (fr.getStatus() == FriendRequest.Status.PENDING) {
+                return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "A friend request is already pending."));
+            }
+            // Previously declined -> allow re-request
+            fr.setStatus(FriendRequest.Status.PENDING);
+            friendRequestRepository.save(fr);
+        } else {
+            friendRequestRepository.save(new FriendRequest(from, to));
+        }
+
+        messagingTemplate.convertAndSend(
+                "/queue/" + to,
+                (Object) Map.of("type", "FRIEND_EVENT", "event", "REQUEST_RECEIVED", "from", from),
+                Collections.emptyMap()
+        );
+        return ResponseEntity.ok(Map.of("ok", true, "message", "Friend request sent to " + to + "."));
+    }
+
+    @PostMapping("/api/friends/respond")
+    public ResponseEntity> respondToRequest(@RequestBody Map<String, Object> body) {
+        Long requestId = Long.valueOf(body.get("requestId").toString());
+        boolean accept = Boolean.TRUE.equals(body.get("accept"));
+
+        FriendRequest fr = friendRequestRepository.findById(requestId).orElse(null);
+        if (fr == null) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Request not found."));
+        }
+
+        fr.setStatus(accept ? FriendRequest.Status.ACCEPTED : FriendRequest.Status.DECLINED);
+        friendRequestRepository.save(fr);
+
+        String event = accept ? "REQUEST_ACCEPTED" : "REQUEST_DECLINED";
+        messagingTemplate.convertAndSend(
+                "/queue/" + fr.getSender(),
+                (Object) Map.of("type", "FRIEND_EVENT", "event", event, "from", fr.getReceiver()),
+                Collections.emptyMap()
+        );
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     @MessageMapping("/chat.send")
     public void sendMessage(@Payload Map<String, Object> payload) {
-        Object senderObj = payload.get("sender");
-        Object recipientObj = payload.get("recipient");
-        Object contentObj = payload.get("content");
-        if (senderObj == null || recipientObj == null || contentObj == null) return;
-
-        String sender = senderObj.toString().trim();
-        String recipient = recipientObj.toString().trim();
-        String content = contentObj.toString().trim();
+        String sender = str(payload.get("sender"));
+        String recipient = str(payload.get("recipient"));
+        String content = str(payload.get("content"));
+        boolean isStranger = Boolean.TRUE.equals(payload.get("isStranger"));
         if (sender.isEmpty() || recipient.isEmpty() || content.isEmpty()) return;
 
-        chatMessageRepository.save(new ChatMessage(sender, recipient, content));
+        String senderKey = sender.toLowerCase();
+        String recipientKey = recipient.toLowerCase();
+
+        // Block direct messages unless accepted friends
+        if (!isStranger) {
+            Optional<FriendRequest> rel = friendRequestRepository.findBetween(senderKey, recipientKey);
+            if (rel.isEmpty() || rel.get().getStatus() != FriendRequest.Status.ACCEPTED) {
+                messagingTemplate.convertAndSend(
+                        "/queue/" + senderKey,
+                        (Object) Map.of("type", "ERROR_EVENT", "error", "You must be accepted friends to message " + recipient + "."),
+                        Collections.emptyMap()
+                );
+                return;
+            }
+            chatMessageRepository.save(new ChatMessage(senderKey, recipientKey, content));
+        }
 
         Map<String, Object> outbound = Map.of(
                 "sender", sender,
                 "recipient", recipient,
-                "content", content
+                "content", content,
+                "isStranger", isStranger
         );
-
-        String queueUser = recipient.trim().toLowerCase();
         messagingTemplate.convertAndSend(
-                "/queue/" + queueUser,
+                "/queue/" + recipientKey,
                 (Object) outbound,
                 Collections.emptyMap()
         );
     }
 
     @GetMapping("/api/messages")
-    public List<ChatMessage> getHistory(
-            @RequestParam String userA,
-            @RequestParam String userB
-    ) {
-        return chatMessageRepository.findConversation(userA.trim(), userB.trim());
+    public List<ChatMessage> getHistory(@RequestParam String userA, @RequestParam String userB) {
+        return chatMessageRepository.findConversation(
+                str(userA).toLowerCase(),
+                str(userB).toLowerCase()
+        );
     }
 
     @MessageMapping("/stranger.join")
@@ -74,5 +223,9 @@ public class ChatController {
     public void leaveStrangerQueue(@Payload Map<String, String> payload) {
         if (payload == null) return;
         strangerMatchService.leaveQueueOrChat(payload.get("username"));
+    }
+
+    private String str(Object o) {
+        return o == null ? "" : o.toString().trim();
     }
 }
