@@ -892,30 +892,37 @@
       });
     }
 
-    document.getElementById('homeView').classList.add('hidden');
-    document.getElementById('chatView').classList.remove('hidden');
     async function selectFriend(friend) {
-      activeFriend = friend;
-      document.getElementById('activeChatTitle').textContent = friend;
-      document.getElementById('activeModeHint').textContent = 'Direct friend DM';
-      renderFriends();
+      const cleanFriend = (friend || '').trim();
+      if (!cleanFriend) return;
+
+      activeFriend = cleanFriend;
+      const friendKey = cleanFriend.toLowerCase();
+
+      document.getElementById('homeView')?.classList.add('hidden');
+      document.getElementById('chatView')?.classList.remove('hidden');
+
+      const titleEl = document.getElementById('activeChatTitle');
+      if (titleEl) titleEl.textContent = cleanFriend;
+
+      if (typeof renderFriends === 'function') renderFriends();
+      if (typeof renderFriendConversation === 'function') renderFriendConversation(cleanFriend);
 
       try {
         const res = await fetch(
-          `/api/messages?userA=${encodeURIComponent(myUsername)}&userB=${encodeURIComponent(friend)}`
+          `/api/messages?userA=${encodeURIComponent(myUsername.toLowerCase())}&userB=${encodeURIComponent(friendKey)}`
         );
-        if (res.ok) {
-          const rows = await res.json();
-          const friendKey = friend.trim().toLowerCase();
-          friendConversations[friendKey] = rows.map((m) => ({
-            sender: m.sender === myUsername ? 'You' : m.sender,
-            content: m.content,
-            kind: m.sender === myUsername ? 'sent' : 'received'
-          }));
-        }
-      } catch (_) {}
-
-      renderFriendConversation(friend);
+        if (!res.ok) return;
+        const rows = await res.json();
+        friendConversations[friendKey] = (rows || []).map((m) => ({
+          sender: m.sender,
+          content: m.content,
+          kind: (m.sender || '').toLowerCase() === myUsername.trim().toLowerCase() ? 'sent' : 'received'
+        }));
+        if (typeof renderFriendConversation === 'function') renderFriendConversation(cleanFriend);
+      } catch (err) {
+        console.error('Failed to load DM history:', err);
+      }
     }
 
     function renderFriendConversation(friend) {
