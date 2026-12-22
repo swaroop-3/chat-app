@@ -729,7 +729,8 @@
           </div>
           <div class="row">
             <button type="button" id="findStrangerBtn" class="btn-tonal" onclick="findStranger()">Find stranger</button>
-            <button type="button" id="stopStrangerBtn" class="btn-outline hidden" onclick="stopStranger()">Stop</button>
+            <button type="button" id="skipStrangerBtn" class="btn-outline hidden" onclick="skipStranger()">Skip</button>
+            <button type="button" id="endStrangerBtn" class="btn-outline hidden" onclick="endStranger()">End</button>
           </div>
         </div>
 
@@ -870,18 +871,27 @@
         loadFriendsAndRequests();
         return;
       }
-      if (msg.type === 'STRANGER_MATCH') {
-        strangerPartner = msg.partner || msg.sender || '';
+      if (msg.type === 'STRANGER_MATCH' || msg.type === 'STRANGER_CONNECTED') {
+        strangerPartner = (msg.partner || msg.peer || msg.sender || '').trim();
+        strangerSearching = false;
         strangerConversations = [];
-        document.getElementById('strangerStatus').textContent = `Connected to ${strangerPartner}`;
-        document.getElementById('stopStrangerBtn').classList.remove('hidden');
+        setStrangerButtons('connected');
+        document.getElementById('strangerStatus').textContent = `Connected to ${strangerPartner || 'a stranger'}`;
         renderStrangerConversation();
         return;
       }
-      if (msg.type === 'STRANGER_LEFT') {
+      if (msg.type === 'STRANGER_WAITING') {
         strangerPartner = '';
-        document.getElementById('strangerStatus').textContent = 'Stranger disconnected.';
-        document.getElementById('stopStrangerBtn').classList.add('hidden');
+        strangerSearching = true;
+        setStrangerButtons('searching');
+        document.getElementById('strangerStatus').textContent = 'Waiting for another user...';
+        return;
+      }
+      if (msg.type === 'STRANGER_LEFT' || msg.type === 'STRANGER_ENDED') {
+        strangerPartner = '';
+        strangerSearching = false;
+        setStrangerButtons('idle');
+        document.getElementById('strangerStatus').textContent = 'Chat ended.';
         return;
       }
       if (msg.type === 'ERROR_EVENT') {
@@ -1179,25 +1189,95 @@
     }
 
     // Stranger chat
-    function findStranger() {
-      if (!stompClient || !stompClient.connected) return;
-      document.getElementById('strangerStatus').textContent = 'Looking for a stranger...';
-      stompClient.send('/app/stranger.find', {}, JSON.stringify({ sender: myUsername }));
+    let strangerSearching = false;
+
+    function setStrangerButtons(state) {
+      const findBtn = document.getElementById('findStrangerBtn');
+      const skipBtn = document.getElementById('skipStrangerBtn');
+      const endBtn = document.getElementById('endStrangerBtn');
+
+      if (state === 'connected') {
+        findBtn.classList.add('hidden');
+        skipBtn.classList.remove('hidden');
+        endBtn.classList.remove('hidden');
+      } else if (state === 'searching') {
+        findBtn.classList.add('hidden');
+        skipBtn.classList.add('hidden');
+        endBtn.classList.remove('hidden');
+      } else {
+        findBtn.classList.remove('hidden');
+        skipBtn.classList.add('hidden');
+        endBtn.classList.add('hidden');
+      }
     }
 
-    function stopStranger() {
-      if (!stompClient || !stompClient.connected) return;
-      stompClient.send('/app/stranger.leave', {}, JSON.stringify({ sender: myUsername, partner: strangerPartner }));
+    function sendStrangerAction(paths, payload) {
+      if (!stompClient || !stompClient.connected) {
+        document.getElementById('strangerStatus').textContent = 'Not connected to server yet.';
+        return;
+      }
+      const body = JSON.stringify(payload);
+      paths.forEach((dest) => {
+        try {
+          stompClient.send(dest, {}, body);
+        } catch (_) {}
+      });
+    }
+
+    function findStranger() {
       strangerPartner = '';
-      document.getElementById('strangerStatus').textContent = 'Disconnected.';
-      document.getElementById('stopStrangerBtn').classList.add('hidden');
+      strangerSearching = true;
+      strangerConversations = [];
+      setStrangerButtons('searching');
+      document.getElementById('strangerStatus').textContent = 'Looking for a stranger...';
+      renderStrangerConversation();
+
+      sendStrangerAction(
+        ['/app/stranger.find', '/app/stranger.join', '/app/chat.stranger.find'],
+        { sender: myUsername, username: myUsername }
+      );
+    }
+
+    function skipStranger() {
+      const prevPartner = strangerPartner;
+      strangerPartner = '';
+      strangerSearching = true;
+      strangerConversations = [];
+      setStrangerButtons('searching');
+      document.getElementById('strangerStatus').textContent = 'Skipping... finding next stranger';
+      renderStrangerConversation();
+
+      sendStrangerAction(
+        ['/app/stranger.skip', '/app/stranger.next'],
+        { sender: myUsername, username: myUsername, partner: prevPartner }
+      );
+      sendStrangerAction(
+        ['/app/stranger.find', '/app/stranger.join', '/app/chat.stranger.find'],
+        { sender: myUsername, username: myUsername }
+      );
+    }
+
+    function endStranger() {
+      const prevPartner = strangerPartner;
+      strangerPartner = '';
+      strangerSearching = false;
+      setStrangerButtons('idle');
+      document.getElementById('strangerStatus').textContent = 'Stranger chat ended.';
+
+      sendStrangerAction(
+        ['/app/stranger.leave', '/app/stranger.end', '/app/chat.stranger.leave'],
+        { sender: myUsername, username: myUsername, partner: prevPartner }
+      );
     }
 
     function renderStrangerConversation() {
       const el = document.getElementById('strangerMessagesList');
       el.innerHTML = '';
       if (!strangerConversations.length) {
-        el.innerHTML = '<div class="status-text">Connected! Say hi to the stranger.</div>';
+        const text = strangerPartner
+          ? 'Connected! Say hi to the stranger.'
+          : (strangerSearching ? 'Searching for someone online...' : 'You are not connected to a stranger yet.');
+        el.innerHTML = `<div class="status-text">${text}</div>`;
         return;
       }
       strangerConversations.forEach((m) => {
