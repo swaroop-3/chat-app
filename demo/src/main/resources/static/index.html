@@ -519,26 +519,68 @@
     }
     .send-icon-btn:hover { background: var(--hover); }
 
+    body {
+      min-height: 100dvh;
+      height: 100dvh;
+    }
+
+    #appShell {
+      height: 100dvh;
+      min-height: 100dvh;
+    }
+
     @media (max-width: 768px) {
+      body, #appShell {
+        height: auto;
+        min-height: 100dvh;
+        overflow: auto;
+      }
       #appShell {
-        grid-template-columns: 1fr;
-        grid-template-areas:
-          "topbar"
-          "main";
+        display: flex;
+        flex-direction: column;
+      }
+      .topbar {
+        flex-wrap: wrap;
+        height: auto;
+        min-height: 60px;
+        padding: 8px 12px;
+      }
+      .brand {
+        min-width: auto;
+        font-size: 18px;
+      }
+      .search-pill {
+        display: flex;
+        order: 3;
+        flex: 1 1 100%;
+        max-width: none;
+        height: 38px;
+        margin-top: 4px;
       }
       .sidebar {
-        position: fixed;
-        top: 64px;
-        left: 0;
-        bottom: 0;
-        width: 268px;
-        z-index: 20;
-        box-shadow: var(--shadow);
+        position: static;
+        width: 100%;
+        max-height: 210px;
+        flex-shrink: 0;
+        border-bottom: 1px solid var(--border);
+        box-shadow: none;
+        padding: 8px 12px;
       }
-      #appShell.sidebar-collapsed .sidebar { display: none; }
-      .main-area { padding: 0; }
-      .panel { border-radius: 0; border-left: none; border-right: none; }
-      .search-pill { display: none; }
+      #appShell.sidebar-collapsed .sidebar {
+        display: none;
+      }
+      .main-area {
+        flex: 1 1 auto;
+        min-height: 60dvh;
+        padding: 8px;
+      }
+      .panel {
+        min-height: 58dvh;
+        border-radius: 14px;
+      }
+      .msg {
+        max-width: 88%;
+      }
     }
   </style>
 </head>
@@ -784,22 +826,47 @@
       }
     });
 
+    let friendsPollTimer = null;
+
     function connectSocket() {
       const socket = new SockJS('/ws');
       stompClient = Stomp.over(socket);
       stompClient.debug = null;
+
+      const userKey = myUsername.trim().toLowerCase();
+
       stompClient.connect({}, () => {
-        stompClient.subscribe(`/user/${myUsername.toLowerCase()}/queue/messages`, (frame) => {
-          handleIncomingMessage(JSON.parse(frame.body));
+        const subPayloads = [
+          '/user/queue/messages',
+          `/user/${userKey}/queue/messages`,
+          `/topic/messages/${userKey}`,
+          `/topic/friends/${userKey}`
+        ];
+        subPayloads.forEach((dest) => {
+          try {
+            stompClient.subscribe(dest, (frame) => {
+              handleIncomingMessage(JSON.parse(frame.body));
+            });
+          } catch (_) {}
         });
-        stompClient.subscribe(`/topic/messages/${myUsername.toLowerCase()}`, (frame) => {
-          handleIncomingMessage(JSON.parse(frame.body));
-        });
+      }, () => {
+        setTimeout(connectSocket, 2500);
       });
+
+      if (friendsPollTimer) clearInterval(friendsPollTimer);
+      friendsPollTimer = setInterval(() => {
+        if (!myUsername) return;
+        loadFriendsAndRequests();
+        if (activeFriend) {
+          refreshActiveFriendMessages(activeFriend);
+        }
+      }, 4000);
     }
 
     function handleIncomingMessage(msg) {
-      if (msg.type === 'FRIEND_EVENT') {
+      if (!msg) return;
+
+      if (msg.type === 'FRIEND_EVENT' || msg.type === 'FRIEND_REQUEST' || msg.type === 'FRIEND_UPDATE') {
         loadFriendsAndRequests();
         return;
       }
@@ -828,15 +895,52 @@
       }
 
       const sender = (msg.sender || '').trim();
+      const recipient = (msg.recipient || '').trim();
+      const meKey = myUsername.trim().toLowerCase();
       const senderKey = sender.toLowerCase();
-      if (!senderKey || senderKey === myUsername.toLowerCase()) return;
+      const recipientKey = recipient.toLowerCase();
 
-      if (!friendConversations[senderKey]) friendConversations[senderKey] = [];
-      friendConversations[senderKey].push({ sender, content: msg.content, kind: 'received' });
+      const peer = senderKey === meKey ? recipient : sender;
+      const peerKey = peer.toLowerCase();
+      if (!peerKey) return;
 
-      if (activeFriend && activeFriend.toLowerCase() === senderKey) {
+      const kind = senderKey === meKey ? 'sent' : 'received';
+      if (!friendConversations[peerKey]) friendConversations[peerKey] = [];
+
+      const last = friendConversations[peerKey][friendConversations[peerKey].length - 1];
+      if (!last || last.content !== msg.content || last.kind !== kind) {
+        friendConversations[peerKey].push({
+          sender: kind === 'sent' ? 'You' : sender,
+          content: msg.content,
+          kind
+        });
+      }
+
+      if (activeFriend && activeFriend.toLowerCase() === peerKey) {
         renderFriendConversation(activeFriend);
       }
+      loadFriendsAndRequests();
+    }
+
+    async function refreshActiveFriendMessages(friend) {
+      const cleanFriend = (friend || '').trim();
+      if (!cleanFriend || !myUsername) return;
+      const friendKey = cleanFriend.toLowerCase();
+      try {
+        const res = await fetch(
+          `/api/messages?userA=${encodeURIComponent(myUsername.toLowerCase())}&userB=${encodeURIComponent(friendKey)}`
+        );
+        if (!res.ok) return;
+        const rows = await res.json();
+        friendConversations[friendKey] = (rows || []).map((m) => ({
+          sender: m.sender,
+          content: m.content,
+          kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
+        }));
+        if (activeFriend && activeFriend.toLowerCase() === friendKey) {
+          renderFriendConversation(cleanFriend);
+        }
+      } catch (_) {}
     }
 
     function clearActiveNav() {
