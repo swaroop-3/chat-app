@@ -870,27 +870,27 @@
         loadFriendsAndRequests();
         return;
       }
-      if (msg.type === 'STRANGER_MATCH' || msg.type === 'STRANGER_CONNECTED') {
-        strangerPartner = (msg.partner || msg.peer || msg.sender || '').trim();
-        strangerSearching = false;
-        strangerConversations = [];
-        setStrangerButtons('connected');
-        document.getElementById('strangerStatus').textContent = `Connected to ${strangerPartner || 'a stranger'}`;
-        renderStrangerConversation();
-        return;
-      }
-      if (msg.type === 'STRANGER_WAITING') {
-        strangerPartner = '';
-        strangerSearching = true;
-        setStrangerButtons('searching');
-        document.getElementById('strangerStatus').textContent = 'Waiting for another user...';
-        return;
-      }
-      if (msg.type === 'STRANGER_LEFT' || msg.type === 'STRANGER_ENDED') {
-        strangerPartner = '';
-        strangerSearching = false;
-        setStrangerButtons('idle');
-        document.getElementById('strangerStatus').textContent = 'Chat ended.';
+      if (msg.type === 'STRANGER_EVENT') {
+        const status = (msg.status || '').toUpperCase();
+        if (status === 'MATCHED') {
+          strangerPartner = (msg.partner || '').trim();
+          strangerSearching = false;
+          strangerConversations = [];
+          setStrangerButtons('connected');
+          document.getElementById('strangerStatus').textContent = `Connected to ${strangerPartner || 'a stranger'}`;
+          renderStrangerConversation();
+        } else if (status === 'WAITING') {
+          strangerPartner = '';
+          strangerSearching = true;
+          setStrangerButtons('searching');
+          document.getElementById('strangerStatus').textContent = 'Waiting for another user...';
+          renderStrangerConversation();
+        } else if (status === 'PARTNER_LEFT') {
+          strangerPartner = '';
+          strangerSearching = false;
+          setStrangerButtons('idle');
+          document.getElementById('strangerStatus').textContent = 'Stranger left the chat.';
+        }
         return;
       }
       if (msg.type === 'ERROR_EVENT') {
