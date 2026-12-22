@@ -4,9 +4,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @RestController
@@ -73,7 +80,6 @@ public class ChatController {
             ));
         }
 
-        // Guest login
         AppUser guestUser = appUserRepository.findByUsername(key)
                 .orElseGet(() -> appUserRepository.save(new AppUser(key, rawUsername, null, true)));
         return ResponseEntity.ok(Map.of(
@@ -130,7 +136,6 @@ public class ChatController {
             if (fr.getStatus() == FriendRequest.Status.PENDING) {
                 return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "A friend request is already pending."));
             }
-            // Previously declined -> allow re-request
             fr.setStatus(FriendRequest.Status.PENDING);
             friendRequestRepository.save(fr);
         } else {
@@ -178,7 +183,6 @@ public class ChatController {
         String senderKey = sender.toLowerCase();
         String recipientKey = recipient.toLowerCase();
 
-        // Block direct messages unless accepted friends
         if (!isStranger) {
             Optional<FriendRequest> rel = friendRequestRepository.findBetween(senderKey, recipientKey);
             if (rel.isEmpty() || rel.get().getStatus() != FriendRequest.Status.ACCEPTED) {
