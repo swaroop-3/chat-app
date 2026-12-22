@@ -740,6 +740,10 @@
           <h4>Sent requests</h4>
           <div id="outgoingRequestsList" class="sidebar-stack status-text">No sent requests</div>
         </div>
+
+        <div style="padding-top:4px;border-top:1px solid var(--border);">
+          <button type="button" class="btn-outline" style="width:100%;" onclick="logoutUser()">Logout</button>
+        </div>
       </div>
     </aside>
 
@@ -889,14 +893,13 @@
           return;
         }
 
-        myUsername = (data.username || username).trim();
-        document.getElementById('meBadge').textContent = myUsername;
-        document.getElementById('meAvatar').textContent = myUsername.charAt(0);
-        document.getElementById('loginScreen').classList.add('hidden');
-        document.getElementById('appShell').classList.remove('hidden');
-
-        connectSocket();
-        showHomeView();
+        const session = {
+          username: (data.username || username).trim(),
+          email: isGuest ? '' : email,
+          guest: isGuest
+        };
+        localStorage.setItem('chat-session', JSON.stringify(session));
+        activateSession(session);
       } catch (err) {
         errEl.textContent = 'Could not reach server.';
       }
@@ -904,7 +907,87 @@
 
     let friendsPollTimer = null;
 
+    function activateSession(session) {
+      myUsername = (session?.username || '').trim();
+      if (!myUsername) return;
+
+      document.getElementById('meBadge').textContent = myUsername;
+      document.getElementById('meAvatar').textContent = myUsername.charAt(0);
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+
+      connectSocket();
+      showHomeView();
+    }
+
+    async function restoreSession() {
+      const raw = localStorage.getItem('chat-session');
+      if (!raw) return;
+
+      try {
+        const session = JSON.parse(raw);
+        if (!session?.username) return;
+
+        const res = await fetch('/api/users/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: session.username,
+            email: session.guest ? '' : (session.email || ''),
+            guest: Boolean(session.guest)
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || data.ok === false) {
+          localStorage.removeItem('chat-session');
+          return;
+        }
+
+        const refreshed = {
+          username: (data.username || session.username).trim(),
+          email: session.guest ? '' : (data.email || session.email || ''),
+          guest: Boolean(session.guest)
+        };
+        localStorage.setItem('chat-session', JSON.stringify(refreshed));
+        activateSession(refreshed);
+      } catch (_) {
+        // Keep current login screen if offline/unreachable
+      }
+    }
+
+    function logoutUser() {
+      localStorage.removeItem('chat-session');
+      if (friendsPollTimer) {
+        clearInterval(friendsPollTimer);
+        friendsPollTimer = null;
+      }
+      if (stompClient) {
+        try {
+          stompClient.disconnect(() => {});
+        } catch (_) {}
+        stompClient = null;
+      }
+
+      myUsername = '';
+      activeFriend = '';
+      strangerPartner = '';
+      strangerSearching = false;
+      friends = [];
+      friendConversations = {};
+      unreadCounts = {};
+      recentDmOrder = [];
+      strangerConversations = [];
+
+      document.getElementById('loginForm').reset();
+      document.getElementById('loginError').textContent = '';
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', restoreSession);
+
     function connectSocket() {
+      if (stompClient && stompClient.connected) return;
       const socket = new SockJS('/ws');
       stompClient = Stomp.over(socket);
       stompClient.debug = null;
