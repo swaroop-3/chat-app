@@ -657,7 +657,8 @@
 
       stompClient.connect({}, () => {
         document.getElementById('connStatus').textContent = 'Connected';
-        stompClient.subscribe('/queue/' + myUsername, (frame) => {
+        const myKey = myUsername.trim().toLowerCase();
+        stompClient.subscribe('/queue/' + myKey, (frame) => {
           const data = JSON.parse(frame.body);
 
           if (data.type === 'STRANGER_EVENT') {
@@ -665,18 +666,21 @@
             return;
           }
 
-          const sender = data.sender;
+          const sender = (data.sender || '').trim();
           const content = data.content;
-          if (!sender || sender === myUsername) return;
+          if (!sender || !content) return;
 
-          if (strangerPartner && sender === strangerPartner) {
+          const senderKey = sender.toLowerCase();
+          if (senderKey === myKey) return;
+
+          if (strangerPartner && senderKey === strangerPartner.trim().toLowerCase()) {
             strangerConversations.push({ sender, content, kind: 'received' });
             renderStrangerConversation();
           } else {
-            if (!friendConversations[sender]) friendConversations[sender] = [];
-            friendConversations[sender].push({ sender, content, kind: 'received' });
-            if (activeFriend === sender) {
-              renderFriendConversation(sender);
+            if (!friendConversations[senderKey]) friendConversations[senderKey] = [];
+            friendConversations[senderKey].push({ sender, content, kind: 'received' });
+            if (activeFriend && activeFriend.trim().toLowerCase() === senderKey) {
+              renderFriendConversation(activeFriend);
             }
           }
           playNotificationSound();
@@ -838,7 +842,8 @@
         );
         if (res.ok) {
           const rows = await res.json();
-          friendConversations[friend] = rows.map((m) => ({
+          const friendKey = friend.trim().toLowerCase();
+          friendConversations[friendKey] = rows.map((m) => ({
             sender: m.sender === myUsername ? 'You' : m.sender,
             content: m.content,
             kind: m.sender === myUsername ? 'sent' : 'received'
@@ -852,7 +857,8 @@
     function renderFriendConversation(friend) {
       const area = document.getElementById('messageArea');
       area.innerHTML = '';
-      (friendConversations[friend] || []).forEach((m) => appendBubble(area, m));
+      const friendKey = (friend || '').trim().toLowerCase();
+      (friendConversations[friendKey] || []).forEach((m) => appendBubble(area, m));
     }
 
     function renderStrangerConversation() {
@@ -893,8 +899,9 @@
         content
       }));
 
-      if (!friendConversations[activeFriend]) friendConversations[activeFriend] = [];
-      friendConversations[activeFriend].push({ sender: 'You', content, kind: 'sent' });
+      const friendKey = activeFriend.trim().toLowerCase();
+      if (!friendConversations[friendKey]) friendConversations[friendKey] = [];
+      friendConversations[friendKey].push({ sender: 'You', content, kind: 'sent' });
       renderFriendConversation(activeFriend);
       input.value = '';
     }

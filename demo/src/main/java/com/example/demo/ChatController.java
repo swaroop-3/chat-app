@@ -48,8 +48,9 @@ public class ChatController {
                 "content", content
         );
 
+        String queueUser = recipient.trim().toLowerCase();
         messagingTemplate.convertAndSend(
-                "/queue/" + recipient,
+                "/queue/" + queueUser,
                 (Object) outbound,
                 Collections.emptyMap()
         );
