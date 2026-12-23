@@ -983,8 +983,9 @@
           guest: isGuest
         };
         localStorage.setItem('chat-session', JSON.stringify(session));
+        localStorage.setItem('chat-last-active', String(Date.now()));
         activateSession(session);
-      } catch (err) {
+        } catch (err) {
         errEl.textContent = 'Could not reach server.';
       }
     });
@@ -1010,34 +1011,44 @@
       const raw = localStorage.getItem('chat-session');
       if (!raw) return;
 
+      let session;
       try {
-        const session = JSON.parse(raw);
-        if (!session?.username) return;
+        session = JSON.parse(raw);
+      } catch (_) {
+        localStorage.removeItem('chat-session');
+        return;
+      }
 
-        const res = await fetch('/api/users/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: session.username,
-            email: session.guest ? '' : (session.email || ''),
-            guest: Boolean(session.guest)
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || data.ok === false) {
+      const username = (session?.username || '').trim();
+      if (!username) return;
+
+      // Only expire if an explicit prior timestamp is older than 1 hour
+      const lastActiveRaw = localStorage.getItem('chat-last-active');
+      if (lastActiveRaw) {
+        const lastActive = Number(lastActiveRaw);
+        if (Number.isFinite(lastActive) && Date.now() - lastActive >= 60 * 60 * 1000) {
           localStorage.removeItem('chat-session');
+          localStorage.removeItem('chat-last-active');
           return;
         }
+      }
 
-        const refreshed = {
-          username: (data.username || session.username).trim(),
-          email: session.guest ? '' : (data.email || session.email || ''),
-          guest: Boolean(session.guest)
-        };
-        localStorage.setItem('chat-session', JSON.stringify(refreshed));
-        activateSession(refreshed);
+      // Restore UI immediately so a transient network hiccup doesn't kick you out
+      localStorage.setItem('chat-last-active', String(Date.now()));
+      activateSession({
+        username,
+        email: session.email || '',
+        guest: Boolean(session.guest)
+      });
+
+      // Verify account still exists (without requiring a re-login password)
+      try {
+        const res = await fetch(`/api/friends?username=${encodeURIComponent(username)}`);
+        if (res.status === 404) {
+          logoutUser();
+        }
       } catch (_) {
-        // Keep current login screen if offline/unreachable
+        // Keep session active on temporary network errors
       }
     }
 
