@@ -766,6 +766,10 @@
           <label for="loginEmail">Email</label>
           <input id="loginEmail" type="email" placeholder="alice@example.com" required />
         </div>
+        <div class="field" id="passwordFieldWrap">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" placeholder="At least 6 characters" minlength="6" required />
+        </div>
         <button class="btn-primary" type="submit">Continue</button>
         <div id="loginError" class="error-text"></div>
       </form>
@@ -936,12 +940,18 @@
       document.getElementById('tabGuest').classList.toggle('active', mode === 'guest');
       const wrap = document.getElementById('emailFieldWrap');
       const emailInput = document.getElementById('loginEmail');
+      const passWrap = document.getElementById('passwordFieldWrap');
+      const passInput = document.getElementById('loginPassword');
       if (mode === 'guest') {
         wrap.classList.add('hidden');
         emailInput.required = false;
+        passWrap.classList.add('hidden');
+        passInput.required = false;
       } else {
         wrap.classList.remove('hidden');
         emailInput.required = true;
+        passWrap.classList.remove('hidden');
+        passInput.required = true;
       }
     }
 
@@ -1073,6 +1083,29 @@
     }
 
     window.addEventListener('DOMContentLoaded', restoreSession);
+
+    const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
+    let inactivityTimer = null;
+
+    function recordActivity() {
+      if (!myUsername) return;
+      localStorage.setItem('chat-last-active', String(Date.now()));
+    }
+
+    function startInactivityWatcher() {
+      recordActivity();
+      ['click', 'keydown', 'mousemove', 'scroll', 'touchstart'].forEach((evt) => {
+        window.addEventListener(evt, recordActivity, { passive: true });
+      });
+      if (inactivityTimer) clearInterval(inactivityTimer);
+      inactivityTimer = setInterval(() => {
+        if (!myUsername) return;
+        const last = Number(localStorage.getItem('chat-last-active') || '0');
+        if (last && Date.now() - last >= INACTIVITY_LIMIT_MS) {
+          logoutUser();
+        }
+      }, 60 * 1000);
+    }
 
     function connectSocket() {
       if (stompClient && stompClient.connected) return;

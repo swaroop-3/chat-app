@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.FriendRequestRepository;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -55,17 +57,30 @@ public class ChatController {
 
         if (!guest) {
             String email = rawEmail.toLowerCase();
+            String rawPassword = body.get("password") == null ? "" : body.get("password").toString();
             if (!EMAIL_PATTERN.matcher(email).matches()) {
                 return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Please enter a valid email address."));
             }
+            if (rawPassword.length() < 6) {
+                return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Password must be at least 6 characters."));
+            }
+
+            org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder encoder =
+                    new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+
             AppUser user = appUserRepository.findByEmail(email).orElse(null);
             if (user == null) {
                 if (appUserRepository.existsByUsername(key)) {
                     return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is already taken."));
                 }
-                user = appUserRepository.save(new AppUser(key, rawUsername, email, false));
-            } else if (!user.getUsername().equals(key)) {
-                if (appUserRepository.existsByUsername(key)) {
+                user = new AppUser(key, rawUsername, email, false);
+                user.setPasswordHash(encoder.encode(rawPassword));
+                user = appUserRepository.save(user);
+            } else {
+                if (user.getPasswordHash() == null || !encoder.matches(rawPassword, user.getPasswordHash())) {
+                    return ResponseEntity.status(401).body(Map.of("ok", false, "error", "Invalid email or password."));
+                }
+                if (!user.getUsername().equals(key) && appUserRepository.existsByUsername(key)) {
                     return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is already taken."));
                 }
                 user.setUsername(key);
@@ -268,7 +283,8 @@ public class ChatController {
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/api/users/{username}")
-    public ResponseEntity<Map<String, Object>> deleteAccount(
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity> deleteAccount(
             @org.springframework.web.bind.annotation.PathVariable String username,
             @RequestParam(defaultValue = "false") boolean guestOnly
     ) {
@@ -283,6 +299,7 @@ public class ChatController {
 
         strangerMatchService.leaveQueueOrChat(key);
         appUserRepository.delete(user);
+        appUserRepository.flush();
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
