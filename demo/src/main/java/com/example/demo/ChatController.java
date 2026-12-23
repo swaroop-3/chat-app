@@ -284,7 +284,7 @@ public class ChatController {
 
     @org.springframework.web.bind.annotation.DeleteMapping("/api/users/{username}")
     @org.springframework.transaction.annotation.Transactional
-    public ResponseEntity> deleteAccount(
+    public ResponseEntity<Map<String, Object>> deleteAccount(
             @org.springframework.web.bind.annotation.PathVariable String username,
             @RequestParam(defaultValue = "false") boolean guestOnly
     ) {
