@@ -366,6 +366,31 @@
       gap: 6px;
       overflow-y: auto;
     }
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface-alt);
+    }
+    .settings-section h4 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .btn-danger {
+      padding: 9px 14px;
+      border: none;
+      border-radius: 20px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
     .nav-item {
       width: 100%;
       display: flex;
@@ -784,7 +809,8 @@
         </button>
       </div>
 
-      <div class="sidebar-footer">
+      <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" id="settingsBtn" class="btn-outline logout-btn hidden" onclick="openSettingsModal()">Settings</button>
         <button type="button" class="btn-outline logout-btn" onclick="logoutUser()">Logout</button>
       </div>
     </aside>
@@ -874,6 +900,8 @@
   <script>
     let loginMode = 'email';
     let myUsername = '';
+    let isGuestUser = false;
+    let deleteConfirmStep = 0;
     let activeFriend = '';
     let strangerPartner = '';
     let friends = [];
@@ -955,6 +983,8 @@
 
     function activateSession(session) {
       myUsername = (session?.username || '').trim();
+      isGuestUser = Boolean(session?.guest);
+      document.getElementById('settingsBtn')?.classList.toggle('hidden', isGuestUser);
       if (!myUsername) return;
 
       document.getElementById('meBadge').textContent = myUsername;
@@ -1001,20 +1031,31 @@
       }
     }
 
-    function logoutUser() {
+    async function logoutUser() {
+      const usernameToDelete = myUsername;
+      const wasGuest = isGuestUser;
+
       localStorage.removeItem('chat-session');
       if (friendsPollTimer) {
         clearInterval(friendsPollTimer);
         friendsPollTimer = null;
       }
       if (stompClient) {
-        try {
-          stompClient.disconnect(() => {});
-        } catch (_) {}
+        try { stompClient.disconnect(() => {}); } catch (_) {}
         stompClient = null;
       }
 
+      if (wasGuest && usernameToDelete) {
+        try {
+          await fetch(`/api/users/${encodeURIComponent(usernameToDelete.toLowerCase())}?guestOnly=true`, {
+            method: 'DELETE'
+          });
+        } catch (_) {}
+      }
+
       myUsername = '';
+      isGuestUser = false;
+      deleteConfirmStep = 0;
       activeFriend = '';
       strangerPartner = '';
       strangerSearching = false;
@@ -1024,6 +1065,7 @@
       recentDmOrder = [];
       strangerConversations = [];
 
+      document.getElementById('settingsBtn')?.classList.add('hidden');
       document.getElementById('loginForm').reset();
       document.getElementById('loginError').textContent = '';
       document.getElementById('appShell').classList.add('hidden');
@@ -1227,6 +1269,72 @@
 
     function closeNewChatModal() {
       document.getElementById('newChatModal').classList.add('hidden');
+    }
+
+    function openSettingsModal() {
+      if (isGuestUser) return;
+      deleteConfirmStep = 0;
+      document.getElementById('newUsernameInput').value = myUsername;
+      document.getElementById('settingsStatus').textContent = '';
+      document.getElementById('deleteStepText').textContent = 'This removes your account permanently.';
+      document.getElementById('deleteAccountBtn').textContent = 'Delete account permanently';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      deleteConfirmStep = 0;
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    async function changeUsername(e) {
+      e.preventDefault();
+      if (isGuestUser) return;
+      const newUsername = document.getElementById('newUsernameInput').value.trim();
+      const statusEl = document.getElementById('settingsStatus');
+      if (!newUsername) return;
+
+      const res = await fetch('/api/users/username', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentUsername: myUsername, newUsername })
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        statusEl.textContent = data.error || 'Could not update username.';
+        return;
+      }
+
+      myUsername = (data.username || newUsername).trim();
+      document.getElementById('meBadge').textContent = myUsername;
+      document.getElementById('meAvatar').textContent = myUsername.charAt(0);
+      const saved = JSON.parse(localStorage.getItem('chat-session') || '{}');
+      saved.username = myUsername;
+      localStorage.setItem('chat-session', JSON.stringify(saved));
+      statusEl.textContent = 'Username updated.';
+    }
+
+    async function handleDeleteAccountStep() {
+      if (isGuestUser) return;
+      const textEl = document.getElementById('deleteStepText');
+      const btnEl = document.getElementById('deleteAccountBtn');
+
+      if (deleteConfirmStep === 0) {
+        deleteConfirmStep = 1;
+        textEl.textContent = 'Step 1 of 2: Are you sure? Click again to permanently delete your account.';
+        btnEl.textContent = 'Confirm permanent deletion (2/2)';
+        return;
+      }
+
+      const res = await fetch(`/api/users/${encodeURIComponent(myUsername.toLowerCase())}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        closeSettingsModal();
+        isGuestUser = false;
+        await logoutUser();
+      } else {
+        textEl.textContent = 'Failed to delete account.';
+      }
     }
 
     async function loadFriendsAndRequests() {
@@ -1611,6 +1719,30 @@
         <button type="button" class="btn-icon" onclick="closeNewChatModal()">✕</button>
       </div>
       <div id="newChatFriendsList" class="modal-list"></div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal-backdrop hidden" onclick="closeSettingsModal()">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Account settings</h3>
+        <button type="button" class="btn-icon" onclick="closeSettingsModal()">✕</button>
+      </div>
+
+      <form class="settings-section" onsubmit="changeUsername(event)">
+        <h4>Change username</h4>
+        <input id="newUsernameInput" class="pill-input" type="text" placeholder="New username" required />
+        <button type="submit" class="btn-tonal">Save username</button>
+        <div id="settingsStatus" class="status-text"></div>
+      </form>
+
+      <div class="settings-section">
+        <h4>Delete account permanently</h4>
+        <div id="deleteStepText" class="status-text">This removes your account permanently.</div>
+        <button type="button" id="deleteAccountBtn" class="btn-danger" onclick="handleDeleteAccountStep()">
+          Delete account permanently
+        </button>
+      </div>
     </div>
   </div>
 </body>

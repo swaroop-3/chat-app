@@ -80,8 +80,13 @@ public class ChatController {
             ));
         }
 
-        AppUser guestUser = appUserRepository.findByUsername(key)
-                .orElseGet(() -> appUserRepository.save(new AppUser(key, rawUsername, null, true)));
+        if (appUserRepository.existsByUsername(key)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "ok", false,
+                    "error", "Username \"" + rawUsername + "\" already exists."
+            ));
+        }
+        AppUser guestUser = appUserRepository.save(new AppUser(key, rawUsername, null, true));
         return ResponseEntity.ok(Map.of(
                 "ok", true,
                 "username", guestUser.getDisplayName(),
@@ -227,6 +232,58 @@ public class ChatController {
     public void leaveStrangerQueue(@Payload Map<String, String> payload) {
         if (payload == null) return;
         strangerMatchService.leaveQueueOrChat(payload.get("username"));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/api/users/username")
+    public ResponseEntity> updateUsername(@RequestBody Map<String, String> body) {
+        String currentKey = str(body.get("currentUsername")).toLowerCase();
+        String rawNewUsername = str(body.get("newUsername"));
+        String newKey = rawNewUsername.toLowerCase();
+
+        if (currentKey.isEmpty() || rawNewUsername.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username is required."));
+        }
+
+        AppUser user = appUserRepository.findByUsername(currentKey).orElse(null);
+        if (user == null) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "User not found."));
+        }
+        if (Boolean.TRUE.equals(user.isGuest())) {
+            return ResponseEntity.status(403).body(Map.of("ok", false, "error", "Guest accounts cannot change username."));
+        }
+        if (!currentKey.equals(newKey) && appUserRepository.existsByUsername(newKey)) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Username already exists."));
+        }
+
+        user.setUsername(newKey);
+        user.setDisplayName(rawNewUsername);
+        appUserRepository.save(user);
+
+        return ResponseEntity.ok(Map.of(
+                "ok", true,
+                "username", user.getDisplayName(),
+                "email", user.getEmail(),
+                "guest", false
+        ));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/users/{username}")
+    public ResponseEntity> deleteAccount(
+            @org.springframework.web.bind.annotation.PathVariable String username,
+            @RequestParam(defaultValue = "false") boolean guestOnly
+    ) {
+        String key = str(username).toLowerCase();
+        AppUser user = appUserRepository.findByUsername(key).orElse(null);
+        if (user == null) {
+            return ResponseEntity.ok(Map.of("ok", true));
+        }
+        if (guestOnly && !Boolean.TRUE.equals(user.isGuest())) {
+            return ResponseEntity.status(403).body(Map.of("ok", false, "error", "Not a guest account."));
+        }
+
+        strangerMatchService.leaveQueueOrChat(key);
+        appUserRepository.delete(user);
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     private String str(Object o) {
