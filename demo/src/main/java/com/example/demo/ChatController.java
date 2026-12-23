@@ -235,7 +235,7 @@ public class ChatController {
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/api/users/username")
-    public ResponseEntity> updateUsername(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> updateUsername(@RequestBody Map<String, String> body) {
         String currentKey = str(body.get("currentUsername")).toLowerCase();
         String rawNewUsername = str(body.get("newUsername"));
         String newKey = rawNewUsername.toLowerCase();
@@ -268,7 +268,7 @@ public class ChatController {
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/api/users/{username}")
-    public ResponseEntity> deleteAccount(
+    public ResponseEntity<Map<String, Object>> deleteAccount(
             @org.springframework.web.bind.annotation.PathVariable String username,
             @RequestParam(defaultValue = "false") boolean guestOnly
     ) {
