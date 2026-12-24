@@ -244,6 +244,54 @@
       padding: 0 16px;
       height: 44px;
     }
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      max-width: 560px;
+    }
+    .search-results {
+      position: absolute;
+      top: 50px;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      padding: 8px;
+      max-height: 320px;
+      overflow-y: auto;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .search-result-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 12px;
+    }
+    .search-result-row:hover { background: var(--hover); }
+    .search-user-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .search-user-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .search-user-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
     .search-pill input {
       border: none;
       background: transparent;
@@ -785,9 +833,12 @@
         <span>Chat</span>
       </div>
 
-      <div class="search-pill">
-        <span>⌕</span>
-        <input id="friendSearchInput" type="text" placeholder="Search friends" oninput="renderSidebarFriends()" />
+      <div class="search-wrap" onclick="event.stopPropagation()">
+        <div class="search-pill">
+          <span>⌕</span>
+          <input id="friendSearchInput" type="text" placeholder="Search users by username..." oninput="handleUserSearchInput()" onfocus="handleUserSearchInput()" />
+        </div>
+        <div id="searchResultsDropdown" class="search-results hidden"></div>
       </div>
 
       <div class="topbar-right">
@@ -1493,24 +1544,34 @@
       });
     }
 
-    async function sendFriendRequest(e) {
-      e.preventDefault();
-      const input = document.getElementById('addFriendInput');
-      const status = document.getElementById('friendReqStatus');
-      const to = input.value.trim();
-      if (!to) return;
+    async function sendFriendRequestToUser(to) {
+      const target = (to || '').trim();
+      if (!target || !myUsername) {
+        return { ok: false, error: 'Username is required.' };
+      }
 
       const res = await fetch('/api/friends/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: myUsername, to })
+        body: JSON.stringify({ from: myUsername, to: target })
       });
       const data = await res.json();
-      status.textContent = data.message || data.error || '';
       if (res.ok && data.ok) {
-        input.value = '';
         loadFriendsAndRequests();
       }
+      return data;
+    }
+
+    async function sendFriendRequest(e) {
+      e?.preventDefault();
+      const input = document.getElementById('addFriendInput');
+      const status = document.getElementById('friendReqStatus');
+      const to = (input?.value || '').trim();
+      if (!to) return;
+
+      const data = await sendFriendRequestToUser(to);
+      if (status) status.textContent = data.message || data.error || '';
+      if (data.ok && input) input.value = '';
     }
 
     async function respondRequest(requestId, accept) {
@@ -1620,6 +1681,122 @@
       renderFriendConversation(activeFriend);
       input.value = '';
     }
+
+    let searchDebounceTimer = null;
+
+    async function sendFriendRequestToUser(to) {
+      const target = (to || '').trim();
+      if (!target || !myUsername) {
+        return { ok: false, error: 'Username is required.' };
+      }
+
+      const res = await fetch('/api/friends/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: myUsername, to: target })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        loadFriendsAndRequests();
+      }
+      return data;
+    }
+
+    function handleUserSearchInput() {
+      const input = document.getElementById('friendSearchInput');
+      const dropdown = document.getElementById('searchResultsDropdown');
+      const query = (input?.value || '').trim();
+
+      if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+      if (!query || !myUsername) {
+        dropdown.classList.add('hidden');
+        dropdown.innerHTML = '';
+        return;
+      }
+
+      searchDebounceTimer = setTimeout(() => runUserSearch(query), 200);
+    }
+
+    async function runUserSearch(query) {
+      const dropdown = document.getElementById('searchResultsDropdown');
+      dropdown.classList.remove('hidden');
+      dropdown.innerHTML = '<div class="status-text" style="padding:8px 12px;">Searching...</div>';
+
+      try {
+        const res = await fetch(
+          `/api/users/search?query=${encodeURIComponent(query)}&currentUsername=${encodeURIComponent(myUsername)}`
+        );
+        if (!res.ok) {
+          dropdown.innerHTML = '<div class="status-text" style="padding:8px 12px;">Search failed.</div>';
+          return;
+        }
+        const users = await res.json();
+        renderSearchResults(users || []);
+      } catch (_) {
+        dropdown.innerHTML = '<div class="status-text" style="padding:8px 12px;">Could not reach server.</div>';
+      }
+    }
+
+    function renderSearchResults(users) {
+      const dropdown = document.getElementById('searchResultsDropdown');
+      dropdown.innerHTML = '';
+
+      if (!users.length) {
+        dropdown.innerHTML = '<div class="status-text" style="padding:8px 12px;">No users found.</div>';
+        return;
+      }
+
+      users.forEach((user) => {
+        const row = document.createElement('div');
+        row.className = 'search-result-row';
+
+        const meta = document.createElement('div');
+        meta.className = 'search-user-meta';
+        const roleLabel = user.guest ? 'Guest' : 'Member';
+        meta.innerHTML =
+          `<span class="avatar">${(user.username || '?').charAt(0)}</span>` +
+          `<div>` +
+            `<div class="search-user-name">${user.username}</div>` +
+            `<div class="search-user-sub">@${user.handle} · ${roleLabel}</div>` +
+          `</div>`;
+
+        const actionBtn = document.createElement('button');
+        actionBtn.type = 'button';
+
+        if (user.relation === 'FRIENDS') {
+          actionBtn.className = 'btn-outline';
+          actionBtn.textContent = 'Friends';
+          actionBtn.disabled = true;
+        } else if (user.relation === 'PENDING') {
+          actionBtn.className = 'btn-outline';
+          actionBtn.textContent = 'Pending';
+          actionBtn.disabled = true;
+        } else {
+          actionBtn.className = 'btn-tonal';
+          actionBtn.textContent = 'Add friend';
+          actionBtn.addEventListener('click', async () => {
+            actionBtn.disabled = true;
+            actionBtn.textContent = 'Sending...';
+            const data = await sendFriendRequestToUser(user.handle);
+            if (data.ok) {
+              actionBtn.className = 'btn-outline';
+              actionBtn.textContent = 'Pending';
+            } else {
+              actionBtn.disabled = false;
+              actionBtn.textContent = 'Add friend';
+              alert(data.error || data.message || 'Could not send request.');
+            }
+          });
+        }
+
+        row.append(meta, actionBtn);
+        dropdown.appendChild(row);
+      });
+    }
+
+    document.addEventListener('click', () => {
+      document.getElementById('searchResultsDropdown')?.classList.add('hidden');
+    });
 
     // Stranger chat
     let strangerSearching = false;
