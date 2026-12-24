@@ -302,6 +302,52 @@ public class ChatController {
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
+    @GetMapping("/api/users/search")
+    public ResponseEntity<List>> searchUsers(
+            @RequestParam(required = false, defaultValue = "") String query,
+            @RequestParam(required = false, defaultValue = "") String currentUsername
+    ) {
+        String q = str(query).toLowerCase();
+        String me = str(currentUsername).toLowerCase();
+        if (q.isEmpty()) {
+            return ResponseEntity.ok(List.of());
+        }
+
+        List> results = new java.util.ArrayList<>();
+        for (AppUser u : appUserRepository.findAll()) {
+            if (u == null || u.getUsername() == null) continue;
+            String handle = u.getUsername().trim().toLowerCase();
+            if (handle.isEmpty() || handle.equals(me)) continue;
+
+            String display = u.getDisplayName() != null ? u.getDisplayName() : u.getUsername();
+            if (!handle.contains(q) && !display.toLowerCase().contains(q)) continue;
+
+            String relation = "NONE";
+            if (!me.isEmpty()) {
+                try {
+                    Optional<FriendRequest> rel = friendRequestRepository.findBetween(me, handle);
+                    if (rel.isPresent() && rel.get().getStatus() != null) {
+                        FriendRequest.Status st = rel.get().getStatus();
+                        if (st == FriendRequest.Status.ACCEPTED) relation = "FRIENDS";
+                        else if (st == FriendRequest.Status.PENDING) relation = "PENDING";
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("username", display);
+            row.put("handle", handle);
+            row.put("guest", Boolean.TRUE.equals(u.isGuest()));
+            row.put("relation", relation);
+            results.add(row);
+
+            if (results.size() >= 15) break;
+        }
+
+        return ResponseEntity.ok(results);
+    }
+
     private String str(Object o) {
         return o == null ? "" : o.toString().trim();
     }

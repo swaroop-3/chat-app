@@ -1491,13 +1491,15 @@
       }
 
       const outEl = document.getElementById('outgoingRequestsList');
-      outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
-      outgoing.forEach((req) => {
-        const item = document.createElement('div');
-        item.className = 'status-text';
-        item.textContent = `Waiting for ${req.username}...`;
-        outEl.append(item);
-      });
+      if (outEl) {
+        outEl.innerHTML = outgoing.length ? '' : '<div class="status-text">No sent requests</div>';
+        outgoing.forEach((req) => {
+          const item = document.createElement('div');
+          item.className = 'status-text';
+          item.textContent = `Waiting for ${req.username}...`;
+          outEl.append(item);
+        });
+      }
 
       renderRecentDms(accepted);
     }
