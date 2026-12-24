@@ -297,6 +297,10 @@ public class ChatController {
         }
 
         strangerMatchService.leaveQueueOrChat(key);
+        strangerMatchService.leaveQueueOrChat(key);
+        friendRequestRepository.deleteAll(friendRequestRepository.findAcceptedForUser(key));
+        appUserRepository.delete(user);
+        appUserRepository.flush();
         appUserRepository.delete(user);
         appUserRepository.flush();
         return ResponseEntity.ok(Map.of("ok", true));

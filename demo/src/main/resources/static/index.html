@@ -1145,6 +1145,14 @@
     }
 
     window.addEventListener('DOMContentLoaded', restoreSession);
+    
+    window.addEventListener('pagehide', () => {
+      if (!isGuestUser || !myUsername) return;
+      const url = `/api/users/${encodeURIComponent(myUsername.toLowerCase())}?guestOnly=true`;
+      try {
+        fetch(url, { method: 'DELETE', keepalive: true });
+      } catch (_) {}
+    });
 
     const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
     let inactivityTimer = null;
