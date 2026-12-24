@@ -313,7 +313,7 @@ public class ChatController {
             return ResponseEntity.ok(List.of());
         }
 
-        List> results = new java.util.ArrayList<>();
+        List<Map<String, Object>> results = new java.util.ArrayList<>();
         for (AppUser u : appUserRepository.findAll()) {
             if (u == null || u.getUsername() == null) continue;
             String handle = u.getUsername().trim().toLowerCase();
