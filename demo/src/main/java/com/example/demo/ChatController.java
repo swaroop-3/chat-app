@@ -303,7 +303,7 @@ public class ChatController {
     }
 
     @GetMapping("/api/users/search")
-    public ResponseEntity<List>> searchUsers(
+    public ResponseEntity<List<Map<String, Object>>> searchUsers(
             @RequestParam(required = false, defaultValue = "") String query,
             @RequestParam(required = false, defaultValue = "") String currentUsername
     ) {
