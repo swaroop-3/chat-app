@@ -226,10 +226,14 @@ public class ChatController {
                 );
                 return;
             }
-            ChatMessage entity = new ChatMessage(senderKey, recipientKey, content);
-            entity.setMessageType(messageType);
-            if (!mediaUrl.isEmpty()) entity.setMediaUrl(mediaUrl);
-            saved = chatMessageRepository.save(entity);
+            try {
+                ChatMessage entity = new ChatMessage(senderKey, recipientKey, content);
+                entity.setMessageType(messageType);
+                if (!mediaUrl.isEmpty()) entity.setMediaUrl(mediaUrl);
+                saved = chatMessageRepository.save(entity);
+            } catch (Exception ex) {
+                System.err.println("[CHAT SAVE ERR] " + ex.getMessage());
+            }
         }
 
         java.util.Map<String, Object> outbound = new java.util.LinkedHashMap<>();

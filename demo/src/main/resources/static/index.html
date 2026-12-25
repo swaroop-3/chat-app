@@ -1321,19 +1321,30 @@
       const userKey = myUsername.trim().toLowerCase();
 
       stompClient.connect({}, () => {
+        const subKey = myUsername.trim().toLowerCase();
         const destinations = [
-          `/queue/${userKey}`,
+          `/queue/${subKey}`,
           '/user/queue/messages',
-          `/user/${userKey}/queue/messages`
+          `/user/${subKey}/queue/messages`
         ];
         destinations.forEach((dest) => {
           try {
             stompClient.subscribe(dest, (frame) => {
-              handleIncomingMessage(JSON.parse(frame.body));
+              try {
+                const parsed = JSON.parse(frame.body);
+                console.log('[STOMP IN]', dest, parsed);
+                handleIncomingMessage(parsed);
+              } catch (err) {
+                console.error('[STOMP PARSE ERR]', err, frame.body);
+              }
             });
-          } catch (_) {}
+          } catch (err) {
+            console.error('[STOMP SUB ERR]', dest, err);
+          }
         });
-      }, () => {
+      }, (err) => {
+        console.warn('[STOMP DISCONNECT]', err);
+        stompClient = null;
         setTimeout(connectSocket, 2500);
       });
 
@@ -1422,21 +1433,29 @@
       const msgType = (msg.messageType || 'TEXT').toUpperCase();
       if (msgType === 'TEXT' && !(msg.content || '').trim()) return;
       if (msgType === 'GIF' && !(msg.mediaUrl || '').trim()) return;
-      
+
       const peer = senderKey === meKey ? recipient : sender;
-      const peerKey = peer.toLowerCase();
+      const peerKey = (peer || '').trim().toLowerCase();
       if (!peerKey) return;
+
+      const msgType = (msg.messageType || 'TEXT').toUpperCase();
+      if (msgType === 'TEXT' && !(msg.content || '').trim()) return;
+      if (msgType === 'GIF' && !(msg.mediaUrl || '').trim()) return;
 
       const kind = senderKey === meKey ? 'sent' : 'received';
       if (!friendConversations[peerKey]) friendConversations[peerKey] = [];
 
+      const incomingId = msg.id ?? null;
+      const alreadyHasId = incomingId != null && friendConversations[peerKey].some((m) => m.id === incomingId);
       const last = friendConversations[peerKey][friendConversations[peerKey].length - 1];
-      if (!last || last.content !== msg.content || last.kind !== kind) {
+      const isDuplicate = alreadyHasId || (!incomingId && last && last.content === msg.content && last.kind === kind);
+
+      if (!isDuplicate) {
         friendConversations[peerKey].push({
-          id: msg.id ?? null,
+          id: incomingId,
           sender: kind === 'sent' ? 'You' : sender,
-          content: msg.content,
-          messageType: msg.messageType || 'TEXT',
+          content: msg.content || '',
+          messageType: msgType,
           mediaUrl: msg.mediaUrl || null,
           createdAt: msg.createdAt || new Date().toISOString(),
           editedAt: msg.editedAt || null,
