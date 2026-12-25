@@ -305,10 +305,7 @@ public class ChatController {
         }
 
         strangerMatchService.leaveQueueOrChat(key);
-        strangerMatchService.leaveQueueOrChat(key);
         friendRequestRepository.deleteAll(friendRequestRepository.findAcceptedForUser(key));
-        appUserRepository.delete(user);
-        appUserRepository.flush();
         appUserRepository.delete(user);
         appUserRepository.flush();
         return ResponseEntity.ok(Map.of("ok", true));
@@ -397,7 +394,8 @@ public class ChatController {
         chatMessageRepository.save(msg);
         String peer = str(msg.getRecipient());
         messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), peer),
-                Map.of("event", "MESSAGE_EDITED", "id", id, "content", nextText, "editedAt", msg.getEditedAt().toString()));
+             (Object) Map.of("event", "MESSAGE_EDITED", "id", id, "content", nextText, "editedAt", msg.getEditedAt().toString()),
+             Collections.emptyMap());
         return ResponseEntity.ok(msg);
     }
 
@@ -415,7 +413,8 @@ public class ChatController {
         chatMessageRepository.save(msg);
         String peer = str(msg.getRecipient());
         messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), peer),
-                Map.of("event", "MESSAGE_DELETED", "ids", List.of(id)));
+             (Object) Map.of("event", "MESSAGE_DELETED", "ids", List.of(id)),
+             Collections.emptyMap());
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
@@ -440,7 +439,8 @@ public class ChatController {
         }
         if (!deletedIds.isEmpty() && !peer.isEmpty()) {
             messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(actor, peer),
-                    Map.of("event", "MESSAGE_DELETED", "ids", deletedIds));
+                 (Object) Map.of("event", "MESSAGE_DELETED", "ids", deletedIds),
+                 Collections.emptyMap());
         }
         return ResponseEntity.ok(Map.of("deletedIds", deletedIds));
     }
