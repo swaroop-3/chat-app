@@ -1438,10 +1438,6 @@
       const peerKey = (peer || '').trim().toLowerCase();
       if (!peerKey) return;
 
-      const msgType = (msg.messageType || 'TEXT').toUpperCase();
-      if (msgType === 'TEXT' && !(msg.content || '').trim()) return;
-      if (msgType === 'GIF' && !(msg.mediaUrl || '').trim()) return;
-
       const kind = senderKey === meKey ? 'sent' : 'received';
       if (!friendConversations[peerKey]) friendConversations[peerKey] = [];
 
