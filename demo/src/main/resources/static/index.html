@@ -1822,9 +1822,21 @@
       renderRecentDms();
     }
 
+    function reopenDmThread(friendKey) {
+      const key = (friendKey || '').trim().toLowerCase();
+      if (!key) return;
+      if (typeof closedDmPeers !== 'undefined') {
+        closedDmPeers.delete(key);
+        try {
+          localStorage.setItem('closedDmPeers', JSON.stringify([...closedDmPeers]));
+        } catch (_) {}
+      }
+    }
+
     function touchRecentDm(friendKey) {
       const key = (friendKey || '').trim().toLowerCase();
       if (!key) return;
+      reopenDmThread(key);
       recentDmOrder = [key, ...recentDmOrder.filter((k) => k !== key)];
     }
 
@@ -1835,6 +1847,7 @@
       activeFriend = cleanFriend;
       const friendKey = cleanFriend.toLowerCase();
       touchRecentDm(friendKey);
+      renderRecentDms();
       markFriendRead(friendKey);
 
       document.getElementById('homeView').classList.add('hidden');
@@ -1984,6 +1997,7 @@
       friendConversations[friendKey].push({ sender: 'You', content, kind: 'sent' });
       touchRecentDm(friendKey);
       markFriendRead(friendKey);
+      renderRecentDms();
       renderFriendConversation(activeFriend);
       input.value = '';
     }
