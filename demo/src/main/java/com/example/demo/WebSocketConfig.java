@@ -21,6 +21,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // "/app" is for messages sent FROM the client TO the server
         registry.setApplicationDestinationPrefixes("/app");
         // "/queue" is the broker for routing direct messages TO clients
-        registry.enableSimpleBroker("/queue"); 
+        registry.enableSimpleBroker("/topic", "/queue"); 
     }
 }
