@@ -45,7 +45,7 @@
       --shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     }
 
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Google Sans", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
@@ -790,6 +790,129 @@
         max-width: 88%;
       }
     }
+
+    .recent-dm-open {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      text-align: left;
+      padding: 0;
+      min-width: 0;
+    }
+    .dm-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .dm-actions button {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .dm-actions button:hover { background: var(--hover); }
+
+    .bulk-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .bulk-bar button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 5px 12px;
+      cursor: pointer;
+    }
+
+    .composer-extras {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .composer-extras button {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 14px;
+      font-size: 13px;
+    }
+    .composer-extras button:hover { background: var(--hover); }
+
+    .media-picker {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .media-picker button {
+      border: none;
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 6px 8px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .media-picker .sticker-btn { font-size: 26px; }
+    .media-picker .gif-choice {
+      width: 96px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .msg-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .msg-actions button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 2px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .msg-media {
+      max-width: 240px;
+      border-radius: 12px;
+      display: block;
+    }
+    .msg-sticker {
+      font-size: 36px;
+      line-height: 1.1;
+      display: inline-block;
+    }
+    .msg-deleted { color: var(--muted); font-style: italic; }
+    .edited-tag { color: var(--muted); font-size: 11px; }
   </style>
 </head>
 <body>
@@ -911,10 +1034,22 @@
           </div>
         </div>
 
+        <div id="bulkBar" class="bulk-bar hidden">
+          <span id="bulkCount">0 selected</span>
+          <button type="button" onclick="deleteSelectedMessages()">Delete selected</button>
+          <button type="button" onclick="toggleBulkSelect(false)">Cancel</button>
+        </div>
+
         <div id="messagesList" class="messages"></div>
 
         <div class="composer-wrap">
+          <div id="mediaPicker" class="media-picker hidden"></div>
           <form class="composer" onsubmit="sendFriendMessage(event)">
+            <div class="composer-extras">
+              <button type="button" onclick="togglePicker('emoji')">😀</button>
+              <button type="button" onclick="togglePicker('gif')">GIF</button>
+              <button type="button" onclick="togglePicker('sticker')">Stickers</button>
+            </div>
             <input id="messageInput" type="text" placeholder="History is on" autocomplete="off" />
             <button type="submit" class="send-icon-btn" title="Send">➤</button>
           </form>
@@ -1252,6 +1387,32 @@
         return;
       }
 
+      if (msg.event === 'MESSAGE_EDITED') {
+        Object.values(friendConversations).forEach((list) => {
+          const item = list.find((m) => m.id === msg.id);
+          if (item) {
+            item.content = msg.content;
+            item.editedAt = msg.editedAt || new Date().toISOString();
+          }
+        });
+        rerenderActiveMessages();
+        return;
+      }
+      if (msg.event === 'MESSAGE_DELETED') {
+        const idSet = new Set(msg.ids || []);
+        Object.values(friendConversations).forEach((list) => {
+          list.forEach((m) => {
+            if (idSet.has(m.id)) {
+              m.deleted = true;
+              m.content = '';
+              m.mediaUrl = null;
+            }
+          });
+        });
+        rerenderActiveMessages();
+        return;
+      }
+
       const sender = (msg.sender || '').trim();
       const recipient = (msg.recipient || '').trim();
       const meKey = myUsername.trim().toLowerCase();
@@ -1268,12 +1429,20 @@
       const last = friendConversations[peerKey][friendConversations[peerKey].length - 1];
       if (!last || last.content !== msg.content || last.kind !== kind) {
         friendConversations[peerKey].push({
+          id: msg.id ?? null,
           sender: kind === 'sent' ? 'You' : sender,
           content: msg.content,
+          messageType: msg.messageType || 'TEXT',
+          mediaUrl: msg.mediaUrl || null,
+          createdAt: msg.createdAt || new Date().toISOString(),
+          editedAt: msg.editedAt || null,
+          deleted: Boolean(msg.deleted),
           kind
         });
       }
 
+      closedDmPeers.delete(peerKey);
+      localStorage.setItem('closedDmPeers', JSON.stringify([...closedDmPeers]));
       touchRecentDm(peerKey);
       const isViewingThisChat =
         !document.getElementById('chatView')?.classList.contains('hidden') &&
@@ -1305,8 +1474,14 @@
         if (!res.ok) return;
         const rows = await res.json();
         friendConversations[friendKey] = (rows || []).map((m) => ({
+          id: m.id,
           sender: m.sender,
           content: m.content,
+          messageType: m.messageType || 'TEXT',
+          mediaUrl: m.mediaUrl || null,
+          createdAt: m.createdAt || null,
+          editedAt: m.editedAt || null,
+          deleted: Boolean(m.deleted),
           kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
         }));
         if (rows && rows.length) touchRecentDm(friendKey);
@@ -1526,7 +1701,7 @@
         ...friendNames
           .map((n) => n.toLowerCase())
           .filter((k) => !recentDmOrder.includes(k))
-      ];
+      ].filter((key) => !closedDmPeers.has(key));
 
       if (!ordered.length) {
         el.innerHTML = '<div class="status-text">No direct messages yet. Add a friend from the side panel.</div>';
@@ -1539,17 +1714,44 @@
         const lastMsg = convo[convo.length - 1];
         const unread = unreadCounts[key] || 0;
 
-        const row = document.createElement('button');
-        row.type = 'button';
+        const row = document.createElement('div');
         row.className = 'recent-dm-row' + (unread > 0 ? ' unread' : '');
-        row.innerHTML =
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'recent-dm-open';
+        openBtn.innerHTML =
           `<span class="avatar">${displayName.charAt(0)}</span>` +
           `<span class="recent-dm-meta">` +
             `<span>${displayName}</span>` +
             `<span class="recent-dm-preview">${lastMsg ? lastMsg.content : 'Start a conversation'}</span>` +
           `</span>` +
           (unread > 0 ? `<span class="badge">${unread}</span>` : '');
-        row.addEventListener('click', () => selectFriend(displayName));
+        openBtn.addEventListener('click', () => selectFriend(displayName));
+
+        const actions = document.createElement('div');
+        actions.className = 'dm-actions';
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.title = 'Clear chat';
+        clearBtn.textContent = 'Clear';
+        clearBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearDmChat(displayName);
+        });
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.title = 'Close DM';
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeDmThread(displayName);
+        });
+
+        actions.append(clearBtn, closeBtn);
+        row.append(openBtn, actions);
         el.appendChild(row);
       });
     }
@@ -1634,8 +1836,14 @@
         if (!res.ok) return;
         const rows = await res.json();
         friendConversations[friendKey] = (rows || []).map((m) => ({
+          id: m.id,
           sender: m.sender,
           content: m.content,
+          messageType: m.messageType || 'TEXT',
+          mediaUrl: m.mediaUrl || null,
+          createdAt: m.createdAt || null,
+          editedAt: m.editedAt || null,
+          deleted: Boolean(m.deleted),
           kind: (m.sender || '').toLowerCase() === myUsername.toLowerCase() ? 'sent' : 'received'
         }));
         if (rows && rows.length) touchRecentDm(friendKey);
@@ -1656,13 +1864,82 @@
         el.innerHTML = `<div class="status-text">Start a conversation with ${friend}.</div>`;
         return;
       }
+
       rows.forEach((m) => {
         const div = document.createElement('div');
         div.className = `msg ${m.kind}`;
-        div.innerHTML = `<div class="msg-meta">${m.kind === 'sent' ? 'You' : m.sender}</div><div></div>`;
-        div.lastChild.textContent = m.content;
+        if (m.id != null) div.dataset.msgId = String(m.id);
+
+        const meta = document.createElement('div');
+        meta.className = 'msg-meta';
+        meta.textContent = m.kind === 'sent' ? 'You' : m.sender;
+        div.appendChild(meta);
+
+        if (bulkSelectMode && m.kind === 'sent' && m.id != null && !m.deleted) {
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = selectedMessageIds.has(m.id);
+          cb.addEventListener('change', () => toggleMsgCheck(m.id, cb.checked));
+          div.appendChild(cb);
+        }
+
+        const body = document.createElement('div');
+        if (m.deleted) {
+          body.innerHTML = '<em class="msg-deleted">Message deleted</em>';
+        } else if (m.messageType === 'GIF' && m.mediaUrl) {
+          const img = document.createElement('img');
+          img.src = m.mediaUrl;
+          img.alt = 'GIF';
+          img.className = 'msg-media';
+          body.appendChild(img);
+        } else if (m.messageType === 'STICKER') {
+          const sticker = document.createElement('span');
+          sticker.className = 'msg-sticker';
+          sticker.textContent = m.content;
+          body.appendChild(sticker);
+        } else {
+          const txt = document.createElement('span');
+          txt.textContent = m.content;
+          body.appendChild(txt);
+          if (m.editedAt) {
+            const tag = document.createElement('small');
+            tag.className = 'edited-tag';
+            tag.textContent = ' (edited)';
+            body.appendChild(tag);
+          }
+        }
+        div.appendChild(body);
+
+        if (m.kind === 'sent' && m.id != null && !m.deleted) {
+          const actions = document.createElement('div');
+          actions.className = 'msg-actions';
+
+          if (canEditMessage(m)) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.textContent = 'Edit';
+            editBtn.addEventListener('click', () => startEditMessage(m.id, m.content));
+            actions.appendChild(editBtn);
+          }
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', () => deleteSingleMessage(m.id));
+          actions.appendChild(delBtn);
+
+          const selBtn = document.createElement('button');
+          selBtn.type = 'button';
+          selBtn.textContent = 'Select';
+          selBtn.addEventListener('click', () => toggleBulkSelect(true, m.id));
+          actions.appendChild(selBtn);
+
+          div.appendChild(actions);
+        }
+
         el.appendChild(div);
       });
+
       el.scrollTop = el.scrollHeight;
     }
 
@@ -1941,6 +2218,174 @@
       strangerConversations.push({ sender: 'You', content, kind: 'sent' });
       renderStrangerConversation();
       input.value = '';
+    }
+
+    const messagesEl = document.getElementById('messagesList');
+    const chatInput = document.getElementById('messageInput');
+    const closedDmPeers = new Set(JSON.parse(localStorage.getItem('closedDmPeers') || '[]'));
+    const EDIT_WINDOW_MS = 15 * 60 * 1000;
+    let selectedMessageIds = new Set();
+    let bulkSelectMode = false;
+
+    function rerenderActiveMessages() {
+      if (activeFriend && typeof renderFriendConversation === 'function') {
+        renderFriendConversation(activeFriend);
+      }
+    }
+
+    function toggleBulkSelect(enable, initialId = null) {
+      bulkSelectMode = Boolean(enable);
+      if (!bulkSelectMode) selectedMessageIds.clear();
+      else if (initialId !== null && initialId !== undefined) selectedMessageIds.add(initialId);
+      const bar = document.getElementById('bulkBar');
+      const count = document.getElementById('bulkCount');
+      if (bar) bar.classList.toggle('hidden', !bulkSelectMode);
+      if (count) count.textContent = `${selectedMessageIds.size} selected`;
+      rerenderActiveMessages();
+    }
+
+    function toggleMsgCheck(id, checked) {
+      if (checked) selectedMessageIds.add(id);
+      else selectedMessageIds.delete(id);
+      const count = document.getElementById('bulkCount');
+      if (count) count.textContent = `${selectedMessageIds.size} selected`;
+    }
+
+    async function clearDmChat(peer) {
+      if (!confirm(`Clear chat history with ${peer}?`)) return;
+      await fetch(`/api/dm/${encodeURIComponent(peer)}/messages?actor=${encodeURIComponent(myUsername)}`, { method: 'DELETE' });
+      const key = String(peer).toLowerCase();
+      if (typeof friendConversations !== 'undefined') delete friendConversations[key];
+      if (activeFriend && activeFriend.toLowerCase() === key && messagesEl) messagesEl.innerHTML = '';
+      if (typeof renderRecentDms === 'function') renderRecentDms();
+    }
+
+    function closeDmThread(peer) {
+      const key = String(peer).toLowerCase();
+      closedDmPeers.add(key);
+      localStorage.setItem('closedDmPeers', JSON.stringify([...closedDmPeers]));
+      if (activeFriend && activeFriend.toLowerCase() === key) {
+        activeFriend = '';
+        if (messagesEl) messagesEl.innerHTML = '';
+      }
+      if (typeof renderRecentDms === 'function') renderRecentDms();
+    }
+
+    function canEditMessage(msg) {
+      if (!msg || msg.deleted) return false;
+      if (msg.messageType && msg.messageType !== 'TEXT') return false;
+      if (msg.sender.toLowerCase() !== myUsername.toLowerCase()) return false;
+      const sentMs = new Date(msg.createdAt).getTime();
+      return Number.isFinite(sentMs) && (Date.now() - sentMs) <= EDIT_WINDOW_MS;
+    }
+
+    async function startEditMessage(id, currentText) {
+      const next = prompt('Edit message (15 min limit):', currentText);
+      if (next === null || !next.trim()) return;
+      const res = await fetch(`/api/messages/${id}?actor=${encodeURIComponent(myUsername)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: next.trim() })
+      });
+      if (res.status === 409) alert('Edit window expired (15 minutes).');
+    }
+
+    async function deleteSingleMessage(id) {
+      await fetch(`/api/messages/${id}?actor=${encodeURIComponent(myUsername)}`, { method: 'DELETE' });
+    }
+
+    async function deleteSelectedMessages() {
+      const ids = [...selectedMessageIds];
+      if (!ids.length) return;
+      await fetch(`/api/messages/bulk-delete?actor=${encodeURIComponent(myUsername)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ peer: activeFriend || '', ids })
+      });
+      toggleBulkSelect(false);
+    }
+
+    const EMOJIS = ['😀', '😂', '😍', '🔥', '👍', '🙏', '😭', '🎉', '🤔', '💯'];
+    const STICKERS = ['😎', '🥳', '🫶', '🚀', '☕', '👀'];
+    const CURATED_GIFS = [
+      'https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif',
+      'https://media.giphy.com/media/3o7abB06u9bNzA8luU/giphy.gif'
+    ];
+
+    function togglePicker(tab) {
+      const picker = document.getElementById('mediaPicker');
+      if (!picker) return;
+      if (picker.dataset.tab === tab && !picker.classList.contains('hidden')) {
+        picker.classList.add('hidden');
+        return;
+      }
+      picker.dataset.tab = tab;
+      picker.classList.remove('hidden');
+      if (tab === 'emoji') {
+        picker.innerHTML = EMOJIS.map(e => `<button type="button" onclick="insertEmoji('${e}')">${e}</button>`).join('');
+      } else if (tab === 'sticker') {
+        picker.innerHTML = STICKERS.map(s => `<button type="button" class="sticker-btn" onclick="sendSticker('${s}')">${s}</button>`).join('');
+      } else {
+        picker.innerHTML = CURATED_GIFS.map(u => `<img src="${u}" class="gif-choice" onclick="sendGif('${u}')" />`).join('');
+      }
+    }
+
+    function insertEmoji(emoji) {
+      if (!chatInput) return;
+      chatInput.value += emoji;
+      chatInput.focus();
+    }
+
+    setInterval(() => {
+      if (activeFriend && !bulkSelectMode) rerenderActiveMessages();
+    }, 30000);
+
+    function sendChatPayload({ receiver, messageType = 'TEXT', content = '', mediaUrl = null }) {
+      const target = (receiver || activeFriend || '').trim();
+      if (!target) return;
+      if (!stompClient || !stompClient.connected) {
+        alert('Not connected yet. Wait a second and try again.');
+        return;
+      }
+
+      stompClient.send('/app/chat.send', {}, JSON.stringify({
+        sender: myUsername,
+        recipient: target,
+        content,
+        messageType,
+        mediaUrl,
+        isStranger: false
+      }));
+
+      const peerKey = target.toLowerCase();
+      if (!friendConversations[peerKey]) friendConversations[peerKey] = [];
+      friendConversations[peerKey].push({
+        sender: 'You',
+        content,
+        messageType,
+        mediaUrl,
+        createdAt: new Date().toISOString(),
+        kind: 'sent'
+      });
+      closedDmPeers.delete(peerKey);
+      localStorage.setItem('closedDmPeers', JSON.stringify([...closedDmPeers]));
+      touchRecentDm(peerKey);
+      markFriendRead(peerKey);
+      renderFriendConversation(target);
+    }
+
+    function sendSticker(sticker) {
+      if (typeof sendChatPayload === 'function') {
+        sendChatPayload({ receiver: activeFriend || '', messageType: 'STICKER', content: sticker, mediaUrl: null });
+      }
+      document.getElementById('mediaPicker')?.classList.add('hidden');
+    }
+
+    function sendGif(url) {
+      if (typeof sendChatPayload === 'function') {
+        sendChatPayload({ receiver: activeFriend || '', messageType: 'GIF', content: '', mediaUrl: url });
+      }
+      document.getElementById('mediaPicker')?.classList.add('hidden');
     }
   </script>
   <div id="newChatModal" class="modal-backdrop hidden" onclick="closeNewChatModal(event)">

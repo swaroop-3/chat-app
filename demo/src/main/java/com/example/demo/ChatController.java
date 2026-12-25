@@ -355,4 +355,84 @@ public class ChatController {
     private String str(Object o) {
         return o == null ? "" : o.toString().trim();
     }
+
+    @PatchMapping("/api/messages/{id}")
+    @Transactional
+    public ResponseEntity<?> editMessage(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body,
+            @RequestParam String actor
+    ) {
+        ChatMessage msg = chatMessageRepository.findById(id).orElse(null);
+        if (msg == null) return ResponseEntity.notFound().build();
+        if (!msg.getSender().equalsIgnoreCase(actor)) {
+            return ResponseEntity.status(403).body(Map.of("error", "Can only edit your own messages."));
+        }
+        if (msg.isDeleted()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Cannot edit a deleted message."));
+        }
+        if (Duration.between(msg.getCreatedAt(), Instant.now()).toMinutes() >= 15) {
+            return ResponseEntity.status(409).body(Map.of("error", "Edit window (15 minutes) has expired."));
+        }
+        String nextText = str(body.get("content")).trim();
+        if (nextText.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Message cannot be empty."));
+        }
+        msg.setContent(nextText);
+        msg.setEditedAt(Instant.now());
+        chatMessageRepository.save(msg);
+        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), msg.getReceiver()),
+                Map.of("event", "MESSAGE_EDITED", "id", id, "content", nextText, "editedAt", msg.getEditedAt().toString()));
+        return ResponseEntity.ok(msg);
+    }
+
+    @DeleteMapping("/api/messages/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteMessage(@PathVariable Long id, @RequestParam String actor) {
+        ChatMessage msg = chatMessageRepository.findById(id).orElse(null);
+        if (msg == null) return ResponseEntity.ok(Map.of("ok", true));
+        if (!msg.getSender().equalsIgnoreCase(actor)) {
+            return ResponseEntity.status(403).body(Map.of("error", "Not allowed."));
+        }
+        msg.setDeleted(true);
+        msg.setContent("");
+        msg.setMediaUrl(null);
+        chatMessageRepository.save(msg);
+        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), msg.getReceiver()),
+                Map.of("event", "MESSAGE_DELETED", "ids", List.of(id)));
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
+
+    @PostMapping("/api/messages/bulk-delete")
+    @Transactional
+    public ResponseEntity<?> bulkDelete(@RequestBody Map<String, Object> body, @RequestParam String actor) {
+        @SuppressWarnings("unchecked")
+        List<Number> rawIds = (List<Number>) body.getOrDefault("ids", List.of());
+        List<Long> ids = rawIds.stream().map(Number::longValue).toList();
+        List<Long> deletedIds = new ArrayList<>();
+        String peer = str(body.get("peer"));
+        for (Long id : ids) {
+            chatMessageRepository.findById(id).ifPresent(msg -> {
+                if (msg.getSender().equalsIgnoreCase(actor)) {
+                    msg.setDeleted(true);
+                    msg.setContent("");
+                    msg.setMediaUrl(null);
+                    chatMessageRepository.save(msg);
+                    deletedIds.add(id);
+                }
+            });
+        }
+        if (!deletedIds.isEmpty() && !peer.isEmpty()) {
+            messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(actor, peer),
+                    Map.of("event", "MESSAGE_DELETED", "ids", deletedIds));
+        }
+        return ResponseEntity.ok(Map.of("deletedIds", deletedIds));
+    }
+
+    @DeleteMapping("/api/dm/{peer}/messages")
+    @Transactional
+    public ResponseEntity<?> clearDm(@PathVariable String peer, @RequestParam String actor) {
+        dmClearRepository.upsertClearTime(actor.toLowerCase(), peer.toLowerCase(), Instant.now());
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
 }
