@@ -10,6 +10,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+
 
 import java.util.Collections;
 import java.util.List;
@@ -356,6 +364,12 @@ public class ChatController {
         return o == null ? "" : o.toString().trim();
     }
 
+    private String dmRoomKey(String a, String b) {
+        String x = str(a).toLowerCase();
+        String y = str(b).toLowerCase();
+        return (x.compareTo(y) <= 0) ? (x + "__" + y) : (y + "__" + x);
+    }
+
     @PatchMapping("/api/messages/{id}")
     @Transactional
     public ResponseEntity<?> editMessage(
@@ -365,13 +379,13 @@ public class ChatController {
     ) {
         ChatMessage msg = chatMessageRepository.findById(id).orElse(null);
         if (msg == null) return ResponseEntity.notFound().build();
-        if (!msg.getSender().equalsIgnoreCase(actor)) {
+        if (!str(msg.getSender()).equalsIgnoreCase(actor)) {
             return ResponseEntity.status(403).body(Map.of("error", "Can only edit your own messages."));
         }
         if (msg.isDeleted()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Cannot edit a deleted message."));
         }
-        if (Duration.between(msg.getCreatedAt(), Instant.now()).toMinutes() >= 15) {
+        if (msg.getCreatedAt() != null && Duration.between(msg.getCreatedAt(), Instant.now()).toMinutes() >= 15) {
             return ResponseEntity.status(409).body(Map.of("error", "Edit window (15 minutes) has expired."));
         }
         String nextText = str(body.get("content")).trim();
@@ -381,7 +395,8 @@ public class ChatController {
         msg.setContent(nextText);
         msg.setEditedAt(Instant.now());
         chatMessageRepository.save(msg);
-        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), msg.getReceiver()),
+        String peer = str(msg.getRecipient());
+        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), peer),
                 Map.of("event", "MESSAGE_EDITED", "id", id, "content", nextText, "editedAt", msg.getEditedAt().toString()));
         return ResponseEntity.ok(msg);
     }
@@ -391,14 +406,15 @@ public class ChatController {
     public ResponseEntity<?> deleteMessage(@PathVariable Long id, @RequestParam String actor) {
         ChatMessage msg = chatMessageRepository.findById(id).orElse(null);
         if (msg == null) return ResponseEntity.ok(Map.of("ok", true));
-        if (!msg.getSender().equalsIgnoreCase(actor)) {
+        if (!str(msg.getSender()).equalsIgnoreCase(actor)) {
             return ResponseEntity.status(403).body(Map.of("error", "Not allowed."));
         }
         msg.setDeleted(true);
         msg.setContent("");
         msg.setMediaUrl(null);
         chatMessageRepository.save(msg);
-        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), msg.getReceiver()),
+        String peer = str(msg.getRecipient());
+        messagingTemplate.convertAndSend("/topic/dm." + dmRoomKey(msg.getSender(), peer),
                 Map.of("event", "MESSAGE_DELETED", "ids", List.of(id)));
         return ResponseEntity.ok(Map.of("ok", true));
     }
@@ -413,7 +429,7 @@ public class ChatController {
         String peer = str(body.get("peer"));
         for (Long id : ids) {
             chatMessageRepository.findById(id).ifPresent(msg -> {
-                if (msg.getSender().equalsIgnoreCase(actor)) {
+                if (str(msg.getSender()).equalsIgnoreCase(actor)) {
                     msg.setDeleted(true);
                     msg.setContent("");
                     msg.setMediaUrl(null);
@@ -432,7 +448,7 @@ public class ChatController {
     @DeleteMapping("/api/dm/{peer}/messages")
     @Transactional
     public ResponseEntity<?> clearDm(@PathVariable String peer, @RequestParam String actor) {
-        dmClearRepository.upsertClearTime(actor.toLowerCase(), peer.toLowerCase(), Instant.now());
+        // TODO: add DmClearRepository if you want per-user clear cutoffs persisted in DB
         return ResponseEntity.ok(Map.of("ok", true));
     }
 }
