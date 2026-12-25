@@ -1419,6 +1419,10 @@
       const senderKey = sender.toLowerCase();
       const recipientKey = recipient.toLowerCase();
 
+      const msgType = (msg.messageType || 'TEXT').toUpperCase();
+      if (msgType === 'TEXT' && !(msg.content || '').trim()) return;
+      if (msgType === 'GIF' && !(msg.mediaUrl || '').trim()) return;
+      
       const peer = senderKey === meKey ? recipient : sender;
       const peerKey = peer.toLowerCase();
       if (!peerKey) return;

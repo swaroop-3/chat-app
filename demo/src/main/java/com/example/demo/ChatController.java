@@ -204,12 +204,18 @@ public class ChatController {
         String sender = str(payload.get("sender"));
         String recipient = str(payload.get("recipient"));
         String content = str(payload.get("content"));
+        String messageType = str(payload.get("messageType"));
+        if (messageType.isEmpty()) messageType = "TEXT";
+        String mediaUrl = str(payload.get("mediaUrl"));
         boolean isStranger = Boolean.TRUE.equals(payload.get("isStranger"));
-        if (sender.isEmpty() || recipient.isEmpty() || content.isEmpty()) return;
+        if (sender.isEmpty() || recipient.isEmpty()) return;
+        if ("TEXT".equalsIgnoreCase(messageType) && content.isEmpty()) return;
+        if ("GIF".equalsIgnoreCase(messageType) && mediaUrl.isEmpty()) return;
 
         String senderKey = sender.toLowerCase();
         String recipientKey = recipient.toLowerCase();
 
+        ChatMessage saved = null;
         if (!isStranger) {
             Optional<FriendRequest> rel = friendRequestRepository.findBetween(senderKey, recipientKey);
             if (rel.isEmpty() || rel.get().getStatus() != FriendRequest.Status.ACCEPTED) {
@@ -220,15 +226,21 @@ public class ChatController {
                 );
                 return;
             }
-            chatMessageRepository.save(new ChatMessage(senderKey, recipientKey, content));
+            ChatMessage entity = new ChatMessage(senderKey, recipientKey, content);
+            entity.setMessageType(messageType);
+            if (!mediaUrl.isEmpty()) entity.setMediaUrl(mediaUrl);
+            saved = chatMessageRepository.save(entity);
         }
 
-        Map<String, Object> outbound = Map.of(
-                "sender", sender,
-                "recipient", recipient,
-                "content", content,
-                "isStranger", isStranger
-        );
+        java.util.Map<String, Object> outbound = new java.util.LinkedHashMap<>();
+        if (saved != null && saved.getId() != null) outbound.put("id", saved.getId());
+        outbound.put("sender", sender);
+        outbound.put("recipient", recipient);
+        outbound.put("content", content);
+        outbound.put("messageType", messageType);
+        outbound.put("mediaUrl", mediaUrl.isEmpty() ? null : mediaUrl);
+        outbound.put("isStranger", isStranger);
+
         messagingTemplate.convertAndSend(
                 "/queue/" + recipientKey,
                 (Object) outbound,
